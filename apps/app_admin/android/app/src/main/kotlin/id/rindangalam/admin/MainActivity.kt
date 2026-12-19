@@ -9,7 +9,8 @@ class MainActivity : FlutterActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val isDebuggable = (applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0
-        if (!isDebuggable) {
+        val allowScreenCapture = resources.getBoolean(R.bool.allow_screen_capture)
+        if (!isDebuggable && !allowScreenCapture) {
             window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
         }
     }

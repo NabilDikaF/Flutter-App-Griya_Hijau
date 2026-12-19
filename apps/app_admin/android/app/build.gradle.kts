@@ -7,13 +7,6 @@ plugins {
     id("dev.flutter.flutter-gradle-plugin")
 }
 
-val localProperties = Properties()
-val localPropertiesFile = rootProject.file("local.properties")
-if (localPropertiesFile.exists()) {
-    localPropertiesFile.inputStream().use { localProperties.load(it) }
-}
-val mapsApiKey: String = localProperties.getProperty("MAPS_API_KEY") ?: ""
-
 val keystoreProperties = Properties()
 val keystorePropertiesFile = rootProject.file("key.properties")
 if (keystorePropertiesFile.exists()) {
@@ -37,6 +30,8 @@ val requireReleaseKeystore: Boolean =
     project.findProperty("REQUIRE_RELEASE_KEYSTORE")?.toString()?.equals("true", ignoreCase = true) == true
 val allowDebugSigning: Boolean = !requireReleaseKeystore &&
     project.findProperty("ALLOW_DEBUG_SIGNING")?.toString()?.equals("true", ignoreCase = true) == true
+val allowScreenCapture: Boolean =
+    project.findProperty("ALLOW_SCREEN_CAPTURE")?.toString()?.equals("true", ignoreCase = true) == true
 val releaseKeystoreErrorMessage =
     "Release keystore tidak ditemukan atau tidak lengkap di android/key.properties. " +
         "Salin android/key.properties.example ke android/key.properties dan isi path keystore rilis yang valid. " +
@@ -51,6 +46,10 @@ android {
     compileSdk = flutter.compileSdkVersion
     ndkVersion = flutter.ndkVersion
 
+    buildFeatures {
+        resValues = true
+    }
+
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
@@ -58,7 +57,17 @@ android {
 
     defaultConfig {
         // TODO: Specify your own unique Application ID (https://developer.android.com/studio/build/application-id.html).
-        applicationId = "id.rindangalam.admin"
+        applicationId = if (allowScreenCapture) {
+            "id.rindangalam.admin.demo"
+        } else {
+            "id.rindangalam.admin"
+        }
+        manifestPlaceholders["appLabel"] = if (allowScreenCapture) {
+            "Griya Hijau Admin (Demo)"
+        } else {
+            "Griya Hijau Admin"
+        }
+        resValue("bool", "allow_screen_capture", allowScreenCapture.toString())
         // You can update the following values to match your application needs.
         // For more information, see: https://flutter.dev/to/review-gradle-config.
         minSdk = flutter.minSdkVersion
@@ -69,7 +78,6 @@ android {
         // flag during build.
         versionCode = flutter.versionCode
         versionName = flutter.versionName
-        manifestPlaceholders["MAPS_API_KEY"] = mapsApiKey
     }
 
     signingConfigs {
