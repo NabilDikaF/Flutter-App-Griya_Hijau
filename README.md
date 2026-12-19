@@ -37,7 +37,7 @@ Griya Hijau digitizes property marketing and lead handling for residential housi
 
 - **Home**: Hero search bar, category quick filters, location selector (`AppDropdown`), and featured published properties.
 - **Property Catalog**: Debounced keyword search, category chips, bottom sheet filters (location, price range presets, availability status), sorting (`Terbaru`, `Harga Termurah`, `Harga Termahal`), and paginated loading via `search_properties` RPC.
-- **Property Detail**: Zoomable photo gallery (`photo_view`), 8 unit specifications, read-only view count with automatic deduplicated tracking (`record_property_view`), embedded Google Maps with external directions launch, and interactive KPR simulator with official disclaimer.
+- **Property Detail**: Zoomable photo gallery (`photo_view`), 8 unit specifications, read-only view count with automatic deduplicated tracking (`record_property_view`), embedded OpenStreetMap (`flutter_map`) with external Google Maps directions launch, and interactive KPR simulator with official disclaimer.
 - **Booking & Confirmation**: Submit survey schedules (`survey_location`) or unit reservations (`book_unit`) via `create_booking` RPC with `628xxx` WhatsApp validation, generated booking code (`BK-YYYYMMDD-...`), and WhatsApp handoff.
 - **Check Booking Status**: Dual-factor booking lookup requiring both booking code and WhatsApp number (`check_booking_status` RPC).
 - **About Company**: Brand story, vision, mission, highlights, and office contact via WhatsApp.
@@ -69,7 +69,7 @@ Griya Hijau digitizes property marketing and lead handling for residential housi
 | Navigation | `go_router` |
 | Backend & Database | `supabase_flutter`, PostgreSQL (RLS, RPC functions, Storage) |
 | Secure Storage | `flutter_secure_storage` (`apps/app_admin` Android Keystore) |
-| Maps & Media | `google_maps_flutter`, `image_picker`, `image`, `url_launcher` |
+| Maps & Media | `flutter_map`, `latlong2` (OpenStreetMap), `image_picker`, `image`, `url_launcher` |
 | Formatting | `intl` |
 | Android Build | Gradle Kotlin DSL, Java 17, R8/ProGuard |
 
@@ -99,7 +99,7 @@ Griya Hijau digitizes property marketing and lead handling for residential housi
 - **Android Studio / Android SDK** and **Java JDK 17** (`JavaVersion.VERSION_17` configured in `android/app/build.gradle.kts`).
 - **Git**.
 - **Supabase Cloud Project** (PostgreSQL + Auth + Storage).
-- **Google Cloud Project with Maps SDK for Android** (optional if `DISABLE_GOOGLE_MAPS=true` is used; external Google Maps links and coordinate pickers remain functional).
+- *(Optional)* Embedded maps use OpenStreetMap via `flutter_map` + `latlong2` and do not require a Google Cloud billing account or Maps API key; external directions and link previews open Google Maps via URL.
 
 ---
 
@@ -141,7 +141,7 @@ This repository does **not** use Melos or Dart pub workspaces; dependencies are 
 
 ## Environment Configuration
 
-Both Flutter apps read runtime configuration via **compile-time `--dart-define`** (or `--dart-define-from-file`) in `lib/core/env_config.dart` — they do **not** load `.env` files at runtime. In addition, the Android Google Maps SDK reads `MAPS_API_KEY` from each app's `android/local.properties`.
+Both Flutter apps read runtime configuration via **compile-time `--dart-define`** (or `--dart-define-from-file`) in `lib/core/env_config.dart` — they do **not** load `.env` files at runtime.
 
 1. Copy the template file to a local `.env` file (ignored by Git):
 
@@ -151,14 +151,13 @@ Both Flutter apps read runtime configuration via **compile-time `--dart-define`*
 
 2. Replace the values in `.env` with your own Supabase project values.
 
-> **Note:** Check `.env.example` before sharing or committing changes; make sure you use your own Supabase project URL and publishable/anon key locally. `MAPS_API_KEY` and `DISABLE_GOOGLE_MAPS` are supported by `EnvConfig`, though they are not yet listed in `.env.example`.
+> **Note:** Check `.env.example` before sharing or committing changes; make sure you use your own Supabase project URL and publishable/anon key locally. `DISABLE_MAPS` is also supported by `EnvConfig`.
 
 | Variable | Required | Mechanism | Description |
 | --- | --- | --- | --- |
 | `SUPABASE_URL` | Required in release (must be `https://...`) | `--dart-define` / `.env` | Base HTTPS URL of your Supabase project |
 | `SUPABASE_ANON_KEY` | Required in release | `--dart-define` / `.env` | Public anon/publishable key of your Supabase project |
-| `MAPS_API_KEY` | Optional | `--dart-define` & `android/local.properties` | Google Maps SDK for Android API key |
-| `DISABLE_GOOGLE_MAPS` | Optional (`false` by default) | `--dart-define` | Set to `true` to disable embedded Google Maps widgets |
+| `DISABLE_MAPS` | Optional (`false` by default) | `--dart-define` | Set to `true` to disable embedded OpenStreetMap (`flutter_map`) widgets |
 
 > **Company defaults (`packages/shared/lib/config/company_config.dart`):** Placeholder office contact values (`officeAddress`, `officeWhatsapp`, `officePhoneDisplay`) are still present in source and **need confirmation** before production release.
 
@@ -199,15 +198,14 @@ Both Flutter apps read runtime configuration via **compile-time `--dart-define`*
 cd apps\app_customer
 flutter run `
   --dart-define=SUPABASE_URL=https://<your-project-ref>.supabase.co `
-  --dart-define=SUPABASE_ANON_KEY=<your-supabase-anon-key> `
-  --dart-define=MAPS_API_KEY=<your-google-maps-api-key>
+  --dart-define=SUPABASE_ANON_KEY=<your-supabase-anon-key>
 ```
 
 Or pass values from the root `.env` file:
 
 ```powershell
 cd apps\app_customer
-flutter run --dart-define-from-file=..\..\.env --dart-define=MAPS_API_KEY=<your-google-maps-api-key>
+flutter run --dart-define-from-file=..\..\.env
 ```
 
 ### Run Admin App (`apps/app_admin`)
@@ -216,11 +214,10 @@ flutter run --dart-define-from-file=..\..\.env --dart-define=MAPS_API_KEY=<your-
 cd apps\app_admin
 flutter run `
   --dart-define=SUPABASE_URL=https://<your-project-ref>.supabase.co `
-  --dart-define=SUPABASE_ANON_KEY=<your-supabase-anon-key> `
-  --dart-define=MAPS_API_KEY=<your-google-maps-api-key>
+  --dart-define=SUPABASE_ANON_KEY=<your-supabase-anon-key>
 ```
 
-If running without a Google Maps key, append `--dart-define=DISABLE_GOOGLE_MAPS=true`.
+To disable embedded OpenStreetMap tiles (while keeping Google Maps link parsing/launching), append `--dart-define=DISABLE_MAPS=true`.
 
 ---
 
@@ -259,8 +256,6 @@ Execute `supabase/tests/rls_and_acceptance_test.sql` in your Supabase Dashboard 
 
 Release builds enforce lockfiles (`--enforce-lockfile`), R8 minification/resource shrinking, and Android release signing via each app's gitignored `android/key.properties` file (see `apps/app_customer/android/key.properties.example` and `apps/app_admin/android/key.properties.example` for the expected property keys, without committing real passwords or keystores).
 
-If Android embedded Google Maps is enabled, also set `MAPS_API_KEY=<your-google-maps-api-key>` in `apps/<app>/android/local.properties`.
-
 ### Build Customer App
 
 ```powershell
@@ -268,8 +263,7 @@ cd apps\app_customer
 flutter pub get --enforce-lockfile
 flutter build apk --release `
   --dart-define=SUPABASE_URL=https://<your-project-ref>.supabase.co `
-  --dart-define=SUPABASE_ANON_KEY=<your-supabase-anon-key> `
-  --dart-define=MAPS_API_KEY=<your-google-maps-api-key>
+  --dart-define=SUPABASE_ANON_KEY=<your-supabase-anon-key>
 ```
 
 For Android App Bundle (`.aab`), replace `flutter build apk --release` with `flutter build appbundle --release`.
@@ -281,8 +275,7 @@ cd apps\app_admin
 flutter pub get --enforce-lockfile
 flutter build apk --release `
   --dart-define=SUPABASE_URL=https://<your-project-ref>.supabase.co `
-  --dart-define=SUPABASE_ANON_KEY=<your-supabase-anon-key> `
-  --dart-define=MAPS_API_KEY=<your-google-maps-api-key>
+  --dart-define=SUPABASE_ANON_KEY=<your-supabase-anon-key>
 ```
 
 For Android App Bundle (`.aab`), replace `flutter build apk --release` with `flutter build appbundle --release`.

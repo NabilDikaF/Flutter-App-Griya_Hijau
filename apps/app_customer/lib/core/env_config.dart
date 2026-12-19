@@ -1,11 +1,10 @@
 /// Konfigurasi runtime aplikasi dari `--dart-define`.
-/// Jangan pernah menaruh `service_role` key, API key Google Maps, atau fallback kredensial di kode sumber.
+/// Jangan pernah menaruh `service_role` key atau fallback kredensial di kode sumber.
 abstract final class EnvConfig {
   static const String supabaseUrl = String.fromEnvironment('SUPABASE_URL');
   static const String supabaseAnonKey =
       String.fromEnvironment('SUPABASE_ANON_KEY');
-  static const String mapsApiKey = String.fromEnvironment('MAPS_API_KEY');
-  static const bool mapsDisabled = bool.fromEnvironment('DISABLE_GOOGLE_MAPS');
+  static const bool mapsDisabled = bool.fromEnvironment('DISABLE_MAPS');
 
   /// Diubah menjadi `true` setelah `Supabase.initialize` selesai di `main()`.
   /// Membuat unit/widget test tetap berjalan offline dengan `SeedData`.
@@ -53,6 +52,5 @@ abstract final class EnvConfig {
   static bool get hasSupabaseConfig =>
       supabaseUrl.trim().isNotEmpty && supabaseAnonKey.trim().isNotEmpty;
 
-  static bool get hasMapsApiKey =>
-      !mapsDisabled && mapsApiKey.trim().isNotEmpty;
+  static bool get isEmbeddedMapEnabled => !mapsDisabled;
 }

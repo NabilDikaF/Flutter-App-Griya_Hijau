@@ -26,9 +26,11 @@ ANTIGRAVITY.md
 antigravity.md
 .mcp.json
 mcp.json
+skills-lock.json
 .claude/
 .gemini/
 .agent/
+.agents/
 .cursor/
 .antigravity/
 .windsurf/
