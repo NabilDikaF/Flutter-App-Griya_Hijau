@@ -100,4 +100,65 @@ void main() {
       expect(find.text('Rp 5.069.897 / bln'), findsOneWidget);
     });
   });
+
+  group('Native Mobile Design System (Phase 1)', () {
+    test('uses 4pt/8pt spacing tokens and tabular figures helper', () {
+      expect(AppSpacing.cardPadding, 16);
+      expect(AppSpacing.fieldGap, 8);
+      expect(AppSpacing.touchTarget, 48);
+      expect(AppSpacing.sheetRadius, 24);
+      expect(AppSpacing.whatsappButtonHeight, 56);
+
+      final TextStyle numericStyle = AppTypography.numeric(AppTypography.h2);
+      expect(numericStyle.fontFeatures, contains(const FontFeature.tabularFigures()));
+    });
+
+    testWidgets('showAppModalBottomSheet lifts content above keyboard insets on 360x640', (
+      WidgetTester tester,
+    ) async {
+      await tester.binding.setSurfaceSize(const Size(360, 640));
+      tester.view.devicePixelRatio = 1.0;
+      tester.view.viewInsets = const FakeViewPadding(bottom: 260);
+      addTearDown(tester.view.resetViewInsets);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.lightTheme,
+          home: Builder(
+            builder: (BuildContext context) => Scaffold(
+              body: Center(
+                child: ElevatedButton(
+                  onPressed: () {
+                    showAppModalBottomSheet<void>(
+                      context,
+                      builder: (_) => const SingleChildScrollView(
+                        padding: EdgeInsets.all(AppSpacing.pagePadding),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: <Widget>[
+                            TextField(key: Key('sheet_input')),
+                          ],
+                        ),
+                      ),
+                    );
+                  },
+                  child: const Text('Buka Sheet'),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+
+      await tester.tap(find.text('Buka Sheet'));
+      await tester.pumpAndSettle();
+
+      final Finder input = find.byKey(const Key('sheet_input'));
+      expect(input, findsOneWidget);
+      expect(tester.getRect(input).bottom, lessThanOrEqualTo(640 - 260));
+      expect(tester.takeException(), isNull);
+    });
+  });
 }

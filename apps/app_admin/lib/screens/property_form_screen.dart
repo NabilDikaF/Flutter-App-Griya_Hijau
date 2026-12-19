@@ -289,8 +289,12 @@ class _AdminPropertyFormScreenState
   }
 
   Future<void> _saveProperty() async {
-    if (!(_formKey.currentState?.validate() ?? false)) return;
+    if (!(_formKey.currentState?.validate() ?? false)) {
+      AppHaptics.heavy();
+      return;
+    }
     if (_selectedCategoryId == null || _selectedLocationId == null) {
+      AppHaptics.heavy();
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Pilih kategori dan daerah properti.')),
       );
@@ -357,6 +361,7 @@ class _AdminPropertyFormScreenState
         }
       }
       if (!mounted) return;
+      AppHaptics.medium();
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
@@ -372,6 +377,7 @@ class _AdminPropertyFormScreenState
         context.go('/properties');
       }
     } catch (error) {
+      AppHaptics.heavy();
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(content: Text(error.toString())),
@@ -397,39 +403,46 @@ class _AdminPropertyFormScreenState
             )
           : Form(
               key: _formKey,
-              child: ListView(
-                padding: const EdgeInsets.all(AppSpacing.pagePadding),
-                children: <Widget>[
-                  _buildBasicInfoSection(),
-                  const SizedBox(height: AppSpacing.lg),
-                  _buildSpecsSection(),
-                  const SizedBox(height: AppSpacing.lg),
-                  _buildDescriptionAndLocationSection(),
-                  const SizedBox(height: AppSpacing.lg),
-                  _buildPhotosSection(),
-                  const SizedBox(height: AppSpacing.lg),
-                  _buildReadOnlyViewsCard(),
-                  const SizedBox(height: AppSpacing.lg),
-                  _buildPublishSection(),
-                  const SizedBox(height: AppSpacing.xl),
-                  ElevatedButton.icon(
-                    key: const Key('admin_property_save'),
-                    onPressed: _isSaving ? null : _saveProperty,
-                    icon: _isSaving
-                        ? const SizedBox(
-                            width: 18,
-                            height: 18,
-                            child: CircularProgressIndicator(
-                              strokeWidth: 2,
-                              color: AppColors.white,
-                            ),
-                          )
-                        : const Icon(Icons.save_outlined),
-                    label: Text(
-                      _isSaving ? 'Menyimpan...' : 'Simpan Properti',
-                    ),
+              child: Scrollbar(
+                child: ListView(
+                  padding: EdgeInsets.fromLTRB(
+                    AppSpacing.pagePadding,
+                    AppSpacing.pagePadding,
+                    AppSpacing.pagePadding,
+                    BottomPadding.of(context, minimum: AppSpacing.xl),
                   ),
-                ],
+                  children: <Widget>[
+                    _buildBasicInfoSection(),
+                    const SizedBox(height: AppSpacing.lg),
+                    _buildSpecsSection(),
+                    const SizedBox(height: AppSpacing.lg),
+                    _buildDescriptionAndLocationSection(),
+                    const SizedBox(height: AppSpacing.lg),
+                    _buildPhotosSection(),
+                    const SizedBox(height: AppSpacing.lg),
+                    _buildReadOnlyViewsCard(),
+                    const SizedBox(height: AppSpacing.lg),
+                    _buildPublishSection(),
+                    const SizedBox(height: AppSpacing.xl),
+                    ElevatedButton.icon(
+                      key: const Key('admin_property_save'),
+                      onPressed: _isSaving ? null : _saveProperty,
+                      icon: _isSaving
+                          ? const SizedBox(
+                              width: 18,
+                              height: 18,
+                              child: CircularProgressIndicator(
+                                strokeWidth: 2,
+                                color: AppColors.white,
+                              ),
+                            )
+                          : const Icon(Icons.save_outlined),
+                      label: Text(
+                        _isSaving ? 'Menyimpan...' : 'Simpan Properti',
+                      ),
+                    ),
+                  ],
+                ),
               ),
             ),
     );

@@ -4,6 +4,7 @@ import '../config/company_config.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_spacing.dart';
 import '../theme/app_typography.dart';
+import '../utils/app_haptics.dart';
 import '../utils/formatters.dart';
 import '../utils/kpr_calculator.dart';
 
@@ -93,9 +94,11 @@ class _KprCalculatorCardState extends State<KprCalculatorCard> {
                   child: Text(
                     '${_dpPercent.round()}% (${AppFormatters.rupiah(result.dpAmount)})',
                     textAlign: TextAlign.end,
-                    style: AppTypography.inputLabel.copyWith(
-                      color: AppColors.emerald800,
-                      fontWeight: FontWeight.w600,
+                    style: AppTypography.numeric(
+                      AppTypography.inputLabel.copyWith(
+                        color: AppColors.emerald800,
+                        fontWeight: FontWeight.w600,
+                      ),
                     ),
                   ),
                 ),
@@ -109,7 +112,11 @@ class _KprCalculatorCardState extends State<KprCalculatorCard> {
               label: '${_dpPercent.round()}%',
               activeColor: AppColors.emerald500,
               onChanged: (double value) {
-                setState(() => _dpPercent = value.roundToDouble());
+                final double snapped = value.roundToDouble();
+                if (snapped != _dpPercent) {
+                  AppHaptics.selection();
+                  setState(() => _dpPercent = snapped);
+                }
               },
             ),
             const SizedBox(height: AppSpacing.sm),
@@ -130,7 +137,12 @@ class _KprCalculatorCardState extends State<KprCalculatorCard> {
                   selectedColor: AppColors.emerald500,
                   backgroundColor: AppColors.white,
                   checkmarkColor: AppColors.white,
-                  onSelected: (_) => setState(() => _tenorYears = years),
+                  onSelected: (_) {
+                    if (years != _tenorYears) {
+                      AppHaptics.selection();
+                      setState(() => _tenorYears = years);
+                    }
+                  },
                 );
               }).toList(growable: false),
             ),
@@ -149,9 +161,11 @@ class _KprCalculatorCardState extends State<KprCalculatorCard> {
                   child: Text(
                     '${_annualInterestRate.toStringAsFixed(1)}%',
                     textAlign: TextAlign.end,
-                    style: AppTypography.inputLabel.copyWith(
-                      color: AppColors.emerald800,
-                      fontWeight: FontWeight.w600,
+                    style: AppTypography.numeric(
+                      AppTypography.inputLabel.copyWith(
+                        color: AppColors.emerald800,
+                        fontWeight: FontWeight.w600,
+                      ),
                     ),
                   ),
                 ),
@@ -165,9 +179,11 @@ class _KprCalculatorCardState extends State<KprCalculatorCard> {
               label: '${_annualInterestRate.toStringAsFixed(1)}%',
               activeColor: AppColors.emerald500,
               onChanged: (double value) {
-                setState(
-                  () => _annualInterestRate = (value * 2).round() / 2.0,
-                );
+                final double snapped = (value * 2).round() / 2.0;
+                if (snapped != _annualInterestRate) {
+                  AppHaptics.selection();
+                  setState(() => _annualInterestRate = snapped);
+                }
               },
             ),
             const SizedBox(height: AppSpacing.md),
@@ -190,9 +206,11 @@ class _KprCalculatorCardState extends State<KprCalculatorCard> {
                   Text(
                     '${AppFormatters.rupiah(result.monthlyInstallment)} / bln',
                     key: const ValueKey<String>('kpr_monthly_installment'),
-                    style: AppTypography.h2.copyWith(
-                      color: AppColors.white,
-                      fontSize: 24,
+                    style: AppTypography.numeric(
+                      AppTypography.h2.copyWith(
+                        color: AppColors.white,
+                        fontSize: 24,
+                      ),
                     ),
                   ),
                   const SizedBox(height: AppSpacing.xs),
@@ -259,7 +277,9 @@ class _SummaryRow extends StatelessWidget {
           child: Text(
             value,
             textAlign: TextAlign.end,
-            style: AppTypography.sectionLabel.copyWith(color: AppColors.slate900),
+            style: AppTypography.numeric(
+              AppTypography.sectionLabel.copyWith(color: AppColors.slate900),
+            ),
           ),
         ),
       ],

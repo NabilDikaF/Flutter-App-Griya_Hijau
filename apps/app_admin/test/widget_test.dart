@@ -14,8 +14,11 @@ import 'package:app_admin/screens/dashboard_screen.dart';
 import 'package:app_admin/screens/login_screen.dart';
 import 'package:app_admin/screens/properties_screen.dart';
 import 'package:app_admin/screens/property_form_screen.dart';
+import 'package:app_admin/widgets/survey_schedule_bottom_sheet.dart';
+import 'package:flutter_map/flutter_map.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
 import 'package:image/image.dart' as img;
 import 'package:material_ui/material_ui.dart';
 import 'package:shared/shared.dart';
@@ -382,6 +385,13 @@ void main() {
         .first;
 
     await tester.scrollUntilVisible(
+      find.byType(FlutterMap),
+      300,
+      scrollable: formScroll,
+    );
+    expect(find.byType(FlutterMap), findsOneWidget);
+
+    await tester.scrollUntilVisible(
       find.byKey(const Key('property_maps_url_input')),
       300,
       scrollable: formScroll,
@@ -547,7 +557,7 @@ void main() {
   });
 
   group('Stage-3 Session lifecycle & Security Hardening (B3)', () {
-    test('Admin hardening utilities: SlugHelper, ImageCompressor isolate/bounds, random photo UUID, BookingWithProperty.fromRpcJson, resolveImageUrl, adminNotes cap, hasMapsApiKey', () async {
+    test('Admin hardening utilities: SlugHelper, ImageCompressor isolate/bounds, random photo UUID, BookingWithProperty.fromRpcJson, resolveImageUrl, adminNotes cap, isEmbeddedMapEnabled', () async {
       // SlugHelper rejects punctuation-only / empty slugs.
       expect(SlugHelper.validate(''), isNotNull);
       expect(SlugHelper.validate('   ---!!!  '), isNotNull);
@@ -621,11 +631,11 @@ void main() {
         throwsArgumentError,
       );
 
-      // EnvConfig.hasMapsApiKey stays false when MAPS_API_KEY is empty even if Supabase initialized.
+      // EnvConfig.isEmbeddedMapEnabled stays true unless DISABLE_MAPS is set.
       final bool prevSupabase = EnvConfig.isSupabaseInitialized;
       addTearDown(() => EnvConfig.isSupabaseInitialized = prevSupabase);
       EnvConfig.isSupabaseInitialized = true;
-      expect(EnvConfig.hasMapsApiKey, isFalse);
+      expect(EnvConfig.isEmbeddedMapEnabled, isTrue);
     });
 
     testWidgets('Fail-closed release mode rejects offline demo mode and EnvConfig error renders blocker UI', (
@@ -1368,6 +1378,400 @@ void main() {
         notifier.dispose();
       },
     );
+  });
+
+  group('Native Mobile UI Refactor (Phase 3 & 4)', () {
+    testWidgets('uses SliverAppBar, removes Drawer, and opens Account BottomSheet on 360x640 & 412x915', (
+      WidgetTester tester,
+    ) async {
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+
+      for (final Size size in const <Size>[Size(360, 640), Size(412, 915)]) {
+        await tester.binding.setSurfaceSize(size);
+        await _signInAsAdmin(
+          tester,
+          scopeKey: ValueKey<String>('phase4_admin_dash_$size'),
+        );
+
+        expect(find.byType(SliverAppBar), findsOneWidget);
+        expect(find.byType(Drawer), findsNothing);
+        expect(find.byIcon(Icons.menu), findsNothing);
+
+        await tester.tap(find.byTooltip('Akun Admin'));
+        await tester.pumpAndSettle();
+        expect(find.text('Master Data & Akun'), findsWidgets);
+        expect(find.text('Keluar'), findsOneWidget);
+        expect(tester.takeException(), isNull);
+      }
+    });
+
+    testWidgets('Properties & Bookings expose Dismissible alongside explicit buttons on 360x640 & 412x915', (
+      WidgetTester tester,
+    ) async {
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+
+      for (final Size size in const <Size>[Size(360, 640), Size(412, 915)]) {
+        await tester.binding.setSurfaceSize(size);
+        await _signInAsAdmin(
+          tester,
+          scopeKey: ValueKey<String>('phase4_admin_lists_$size'),
+        );
+
+        await tester.tap(find.text('Properti'));
+        await tester.pumpAndSettle();
+        expect(find.byType(AdminPropertiesScreen), findsOneWidget);
+        expect(find.byType(Dismissible), findsWidgets);
+        expect(find.text('Ubah'), findsWidgets);
+        expect(find.byTooltip('Aksi lainnya'), findsWidgets);
+        expect(tester.takeException(), isNull);
+
+        await tester.tap(find.text('Leads'));
+        await tester.pumpAndSettle();
+        expect(find.byType(AdminBookingsScreen), findsOneWidget);
+        expect(find.byType(Dismissible), findsWidgets);
+        expect(find.text('Chat WA'), findsWidgets);
+        expect(find.text('Tetapkan survei'), findsWidgets);
+        expect(tester.takeException(), isNull);
+      }
+    });
+
+    testWidgets('Master Data BottomSheet adjusts cleanly for keyboard insets on 360x640', (
+      WidgetTester tester,
+    ) async {
+      await tester.binding.setSurfaceSize(const Size(360, 640));
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(() {
+        tester.view.resetViewInsets();
+        tester.view.resetDevicePixelRatio();
+        tester.binding.setSurfaceSize(null);
+      });
+
+      await _signInAsAdmin(
+        tester,
+        scopeKey: const ValueKey<String>('phase4_admin_master_kb'),
+      );
+
+      await tester.tap(find.text('Master'));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byKey(const Key('master_add_category_btn')));
+      await tester.pumpAndSettle();
+
+      tester.view.viewInsets = const FakeViewPadding(bottom: 240);
+      await tester.pumpAndSettle();
+
+      final Finder nameInput = find.byKey(const Key('master_category_name'));
+      expect(nameInput, findsOneWidget);
+      expect(tester.getRect(nameInput).bottom, lessThanOrEqualTo(640 - 240));
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('SurveyScheduleBottomSheet uses single drag handle, 24dp radius, and fits 360x640, 412x915, 1.3x font, & landscape', (
+      WidgetTester tester,
+    ) async {
+      addTearDown(() {
+        tester.view.resetViewInsets();
+        tester.view.resetDevicePixelRatio();
+        tester.platformDispatcher.clearTextScaleFactorTestValue();
+        tester.binding.setSurfaceSize(null);
+      });
+
+      Future<void> verifySurveySheet({
+        required Size size,
+        double textScale = 1.0,
+        double keyboardBottom = 0,
+        required String tag,
+      }) async {
+        await tester.binding.setSurfaceSize(size);
+        tester.view.devicePixelRatio = 1.0;
+        tester.view.viewInsets = FakeViewPadding.zero;
+        tester.platformDispatcher.textScaleFactorTestValue = textScale;
+
+        final _SessionTestAdminRepository repo = _SessionTestAdminRepository(
+          initialUser: const AdminSessionUser(
+            id: 'admin-survey-test',
+            email: 'admin@rindangalam.id',
+            role: 'admin',
+          ),
+        );
+        addTearDown(repo.closeController);
+
+        final GoRouter bookingsRouter = GoRouter(
+          initialLocation: '/bookings',
+          routes: <RouteBase>[
+            GoRoute(
+              path: '/bookings',
+              builder: (_, _) => const AdminBookingsScreen(),
+            ),
+            GoRoute(
+              path: '/dashboard',
+              builder: (_, _) => const SizedBox.shrink(),
+            ),
+            GoRoute(
+              path: '/properties',
+              builder: (_, _) => const SizedBox.shrink(),
+            ),
+            GoRoute(
+              path: '/master-data',
+              builder: (_, _) => const SizedBox.shrink(),
+            ),
+          ],
+        );
+
+        await tester.pumpWidget(
+          ProviderScope(
+            key: ValueKey<String>('survey_sheet_$tag'),
+            overrides: [adminRepositoryProvider.overrideWithValue(repo)],
+            child: MaterialApp.router(
+              theme: AppTheme.lightTheme,
+              routerConfig: bookingsRouter,
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        final Finder scheduleBtn = find.text('Tetapkan survei').first;
+        await tester.scrollUntilVisible(
+          scheduleBtn,
+          150,
+          scrollable: find.byType(Scrollable).last,
+        );
+        await tester.pumpAndSettle();
+        await tester.tap(scheduleBtn);
+        await tester.pumpAndSettle();
+
+        if (keyboardBottom > 0) {
+          tester.view.viewInsets = FakeViewPadding(bottom: keyboardBottom);
+          await tester.pumpAndSettle();
+        }
+
+        expect(find.text('Tetapkan Jadwal Survei'), findsOneWidget);
+        expect(
+          find.text('Simpan & Tandai Jadwal Survei'),
+          findsOneWidget,
+        );
+
+        // No manual duplicate 40x4 drag handle Container inside the BottomSheet.
+        final Finder duplicateManualHandle = find.descendant(
+          of: find.byType(BottomSheet),
+          matching: find.byWidgetPredicate(
+            (Widget w) =>
+                w is Container &&
+                w.constraints?.minWidth == 40 &&
+                w.constraints?.maxWidth == 40 &&
+                w.constraints?.minHeight == 4 &&
+                w.constraints?.maxHeight == 4,
+          ),
+        );
+        expect(duplicateManualHandle, findsNothing);
+
+        final BottomSheet sheet =
+            tester.widget<BottomSheet>(find.byType(BottomSheet));
+        final RoundedRectangleBorder shape =
+            sheet.shape! as RoundedRectangleBorder;
+        expect(
+          shape.borderRadius,
+          const BorderRadius.vertical(
+            top: Radius.circular(AppSpacing.sheetRadius),
+          ),
+        );
+
+        if (keyboardBottom > 0) {
+          final Finder saveBtn = find.text('Simpan & Tandai Jadwal Survei');
+          await tester.ensureVisible(saveBtn);
+          await tester.pumpAndSettle();
+          expect(
+            tester.getRect(saveBtn).bottom,
+            lessThanOrEqualTo(size.height - keyboardBottom),
+          );
+        }
+        expect(tester.takeException(), isNull);
+      }
+
+      await verifySurveySheet(
+        size: const Size(360, 640),
+        keyboardBottom: 240,
+        tag: '360_kb',
+      );
+      await verifySurveySheet(
+        size: const Size(360, 640),
+        textScale: 1.3,
+        tag: '360_13x',
+      );
+      await verifySurveySheet(
+        size: const Size(412, 915),
+        tag: '412',
+      );
+
+      // Verify SurveyScheduleBottomSheet directly on 640x360 landscape (1.0x & 1.3x)
+      // without tripping on AdminBookingsScreen's initial loading spinner box height.
+      final _SessionTestAdminRepository landscapeRepo =
+          _SessionTestAdminRepository(
+        initialUser: const AdminSessionUser(
+          id: 'admin-survey-landscape',
+          email: 'admin@rindangalam.id',
+          role: 'admin',
+        ),
+      );
+      addTearDown(landscapeRepo.closeController);
+      final AdminBookingsPage landscapePage =
+          await landscapeRepo.getBookingsPage(limit: 1, offset: 0);
+      final BookingWithProperty sampleBooking = landscapePage.items.first;
+
+      for (final double scale in const <double>[1.0, 1.3]) {
+        await tester.binding.setSurfaceSize(const Size(640, 360));
+        tester.view.devicePixelRatio = 1.0;
+        tester.view.viewInsets = FakeViewPadding.zero;
+        tester.platformDispatcher.textScaleFactorTestValue = scale;
+
+        await tester.pumpWidget(
+          MaterialApp(
+            key: ValueKey<String>('survey_landscape_$scale'),
+            theme: AppTheme.lightTheme,
+            home: Builder(
+              builder: (BuildContext ctx) => Scaffold(
+                body: Center(
+                  child: ElevatedButton(
+                    onPressed: () {
+                      showSurveyScheduleBottomSheet(
+                        ctx,
+                        item: sampleBooking,
+                        repository: landscapeRepo,
+                      );
+                    },
+                    child: const Text('Buka Survei'),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Buka Survei'));
+        await tester.pumpAndSettle();
+
+        expect(find.text('Tetapkan Jadwal Survei'), findsOneWidget);
+        final Finder duplicateHandle = find.descendant(
+          of: find.byType(BottomSheet),
+          matching: find.byWidgetPredicate(
+            (Widget w) =>
+                w is Container &&
+                w.constraints?.minWidth == 40 &&
+                w.constraints?.maxWidth == 40 &&
+                w.constraints?.minHeight == 4 &&
+                w.constraints?.maxHeight == 4,
+          ),
+        );
+        expect(duplicateHandle, findsNothing);
+
+        final BottomSheet landscapeSheet =
+            tester.widget<BottomSheet>(find.byType(BottomSheet));
+        final RoundedRectangleBorder landscapeShape =
+            landscapeSheet.shape! as RoundedRectangleBorder;
+        expect(
+          landscapeShape.borderRadius,
+          const BorderRadius.vertical(
+            top: Radius.circular(AppSpacing.sheetRadius),
+          ),
+        );
+
+        final Finder saveBtn = find.text('Simpan & Tandai Jadwal Survei');
+        await tester.ensureVisible(saveBtn);
+        await tester.pumpAndSettle();
+        expect(saveBtn, findsOneWidget);
+        expect(tester.takeException(), isNull);
+      }
+    });
+
+    testWidgets('Property Actions BottomSheet scrolls cleanly at 1.3x font scale and landscape on 360x640 & 412x915', (
+      WidgetTester tester,
+    ) async {
+      addTearDown(() {
+        tester.view.resetDevicePixelRatio();
+        tester.platformDispatcher.clearTextScaleFactorTestValue();
+        tester.binding.setSurfaceSize(null);
+      });
+
+      for (final ({Size size, double scale, String tag}) cfg in <({
+        Size size,
+        double scale,
+        String tag,
+      })>[
+        (size: const Size(360, 640), scale: 1.3, tag: '360_13x'),
+        (size: const Size(412, 915), scale: 1.3, tag: '412_13x'),
+        (size: const Size(640, 360), scale: 1.0, tag: '640_landscape'),
+      ]) {
+        await tester.binding.setSurfaceSize(cfg.size);
+        tester.view.devicePixelRatio = 1.0;
+        tester.platformDispatcher.textScaleFactorTestValue = cfg.scale;
+
+        final _SessionTestAdminRepository repo = _SessionTestAdminRepository(
+          initialUser: const AdminSessionUser(
+            id: 'admin-actions-test',
+            email: 'admin@rindangalam.id',
+            role: 'admin',
+          ),
+        );
+        addTearDown(repo.closeController);
+
+        final GoRouter propertiesRouter = GoRouter(
+          initialLocation: '/properties',
+          routes: <RouteBase>[
+            GoRoute(
+              path: '/properties',
+              builder: (_, _) => const AdminPropertiesScreen(),
+            ),
+            GoRoute(
+              path: '/dashboard',
+              builder: (_, _) => const SizedBox.shrink(),
+            ),
+            GoRoute(
+              path: '/bookings',
+              builder: (_, _) => const SizedBox.shrink(),
+            ),
+            GoRoute(
+              path: '/master-data',
+              builder: (_, _) => const SizedBox.shrink(),
+            ),
+          ],
+        );
+
+        await tester.pumpWidget(
+          ProviderScope(
+            key: ValueKey<String>('prop_actions_scope_${cfg.tag}'),
+            overrides: [adminRepositoryProvider.overrideWithValue(repo)],
+            child: MaterialApp.router(
+              theme: AppTheme.lightTheme,
+              routerConfig: propertiesRouter,
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        final Finder moreBtn = find.byTooltip('Aksi lainnya').first;
+        await tester.scrollUntilVisible(
+          moreBtn,
+          150,
+          scrollable: find.byType(Scrollable).last,
+        );
+        await tester.pumpAndSettle();
+        await tester.tap(moreBtn);
+        await tester.pumpAndSettle();
+
+        expect(
+          find.descendant(
+            of: find.byType(BottomSheet),
+            matching: find.byType(SingleChildScrollView),
+          ),
+          findsOneWidget,
+        );
+        expect(find.text('Tandai: Tersedia'), findsOneWidget);
+        await tester.ensureVisible(find.text('Hapus / Nonaktifkan'));
+        await tester.pumpAndSettle();
+        expect(find.text('Hapus / Nonaktifkan'), findsOneWidget);
+        expect(tester.takeException(), isNull);
+      }
+    });
   });
 }
 

@@ -1,4 +1,4 @@
-/// Token jarak dan sudut lengkung komponen sesuai Design System Figma.
+/// Token jarak dan sudut lengkung komponen mengikuti grid 8pt/4pt.
 abstract final class AppSpacing {
   static const double xs = 4;
   static const double sm = 8;
@@ -8,16 +8,18 @@ abstract final class AppSpacing {
   static const double xxl = 32;
 
   static const double pagePadding = 16;
-  static const double cardPadding = 17;
-  static const double fieldGap = 6;
+  static const double cardPadding = 16;
+  static const double fieldGap = 8;
   static const double sectionGap = 24;
 
   static const double radiusSm = 8;
   static const double radiusMd = 12;
   static const double radiusLg = 16;
+  static const double sheetRadius = 24;
   static const double radiusPill = 999;
 
+  static const double touchTarget = 48;
   static const double buttonHeight = 48;
-  static const double whatsappButtonHeight = 52;
+  static const double whatsappButtonHeight = 56;
   static const double inputHeight = 48;
 }

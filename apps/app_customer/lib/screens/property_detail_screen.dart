@@ -1,6 +1,7 @@
+import 'package:flutter_map/flutter_map.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import 'package:google_maps_flutter/google_maps_flutter.dart';
+import 'package:latlong2/latlong.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:photo_view/photo_view.dart';
 import 'package:photo_view/photo_view_gallery.dart';
@@ -11,7 +12,8 @@ import '../core/external_launcher.dart';
 import '../data/customer_repository.dart';
 import '../widgets/customer_scaffold.dart';
 
-/// Layar Detail Properti (`/properti/:slug`) sesuai Figma `1:1854` & Tugas 2.3–2.5.
+/// Layar Detail Properti (`/properti/:slug`) dengan SliverAppBar galeri, Hero transition,
+/// kalkulator KPR, peta OSM, serta sticky CTA booking.
 class PropertyDetailScreen extends ConsumerStatefulWidget {
   const PropertyDetailScreen({super.key, required this.slug});
 
@@ -100,13 +102,16 @@ class _PropertyDetailScreenState extends ConsumerState<PropertyDetailScreen> {
   }
 
   void _openLightbox(List<String?> imageUrls, int initialIndex) {
-    if (imageUrls.isEmpty) return;
-    showDialog<void>(
-      context: context,
-      barrierColor: Colors.black87,
-      builder: (_) => _FullscreenGalleryDialog(
-        imageUrls: imageUrls,
-        initialIndex: initialIndex,
+    final List<String> validUrls = imageUrls.whereType<String>().toList();
+    if (validUrls.isEmpty) return;
+    AppHaptics.light();
+    Navigator.of(context).push<void>(
+      MaterialPageRoute<void>(
+        fullscreenDialog: true,
+        builder: (_) => _FullscreenGalleryPage(
+          imageUrls: validUrls,
+          initialIndex: initialIndex,
+        ),
       ),
     );
   }
@@ -120,19 +125,24 @@ class _PropertyDetailScreenState extends ConsumerState<PropertyDetailScreen> {
         ? raw
         : null;
     final CustomerRepository repository = ref.watch(customerRepositoryProvider);
+    final bool isLoaded = !_isLoading && _error == null && property != null;
 
     return CustomerScaffold(
       currentPath: '/properti/${Uri.encodeComponent(widget.slug)}',
-      title: property?.title ?? 'Detail Properti',
+      title: 'Detail Properti',
+      showAppBar: !isLoaded,
       showBackButton: true,
-      bottomNavigationBar: property == null
+      bottomNavigationBar: !isLoaded
           ? null
           : _StickyBookingBar(
               property: property,
-              onBookingPressed: () => context.push(
-                '/properti/${Uri.encodeComponent(property.slug)}/booking',
-                extra: property,
-              ),
+              onBookingPressed: () {
+                AppHaptics.light();
+                context.push(
+                  '/properti/${Uri.encodeComponent(property.slug)}/booking',
+                  extra: property,
+                );
+              },
             ),
       body: _buildBody(property, repository),
     );
@@ -159,187 +169,279 @@ class _PropertyDetailScreenState extends ConsumerState<PropertyDetailScreen> {
     final int slideCount = imageUrls.isEmpty ? 1 : imageUrls.length;
     final int viewsCount = _viewsCount ?? property.viewsCount;
 
-    return ListView(
-      padding: EdgeInsets.zero,
-      children: <Widget>[
-        _buildGallery(imageUrls, slideCount),
-        Padding(
-          padding: const EdgeInsets.all(AppSpacing.pagePadding),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: <Widget>[
-              Wrap(
-                spacing: AppSpacing.sm,
-                runSpacing: AppSpacing.xs,
-                crossAxisAlignment: WrapCrossAlignment.center,
-                children: <Widget>[
-                  CategoryBadge(label: property.category!.name),
-                  AvailabilityBadge(status: property.availabilityStatus),
-                  ViewsBadge(viewsCount: viewsCount),
-                ],
-              ),
-              const SizedBox(height: AppSpacing.md),
-              Text(property.title, style: AppTypography.h2),
-              const SizedBox(height: AppSpacing.xs),
-              Row(
-                children: <Widget>[
-                  const Icon(
-                    Icons.location_on_outlined,
-                    size: 16,
-                    color: AppColors.slate500,
+    return Scrollbar(
+      child: CustomScrollView(
+        slivers: <Widget>[
+          SliverAppBar(
+            expandedHeight: 280,
+            pinned: true,
+            automaticallyImplyLeading: false,
+            backgroundColor: AppColors.white,
+            foregroundColor: AppColors.slate900,
+            leadingWidth: 56,
+            leading: Padding(
+              padding: const EdgeInsets.only(left: AppSpacing.sm),
+              child: Center(
+                child: Material(
+                  color: AppColors.white.withValues(alpha: 0.92),
+                  shape: const CircleBorder(),
+                  elevation: 1,
+                  child: IconButton(
+                    tooltip: 'Kembali',
+                    icon: const Icon(Icons.arrow_back, color: AppColors.slate900),
+                    onPressed: () {
+                      AppHaptics.selection();
+                      if (context.canPop()) {
+                        context.pop();
+                      } else {
+                        context.go('/');
+                      }
+                    },
                   ),
-                  const SizedBox(width: 4),
-                  Expanded(
-                    child: Text(
-                      property.location?.displayName ?? '-',
-                      style: AppTypography.bodyNormal,
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: AppSpacing.md),
-              Container(
-                padding: const EdgeInsets.all(AppSpacing.lg),
-                decoration: BoxDecoration(
-                  color: AppColors.emerald50,
-                  borderRadius: BorderRadius.circular(AppSpacing.radiusMd),
-                  border: Border.all(color: AppColors.emerald200),
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: <Widget>[
-                    Text(
-                      'Harga Indikatif',
-                      style: AppTypography.caption.copyWith(
-                        color: AppColors.emerald800,
-                      ),
-                    ),
-                    const SizedBox(height: AppSpacing.xs),
-                    Text(
-                      AppFormatters.rupiah(property.price),
-                      style: AppTypography.h2.copyWith(
-                        color: AppColors.emerald600,
-                        fontSize: 24,
-                      ),
-                    ),
-                  ],
                 ),
               ),
-              const SizedBox(height: AppSpacing.xl),
-              const Text('Spesifikasi Unit', style: AppTypography.h3),
-              const SizedBox(height: AppSpacing.md),
-              _SpecificationsGrid(property: property),
-              const SizedBox(height: AppSpacing.xl),
-              const Text('Deskripsi & Alamat', style: AppTypography.h3),
-              const SizedBox(height: AppSpacing.sm),
-              Card(
-                child: Padding(
-                  padding: const EdgeInsets.all(AppSpacing.cardPadding),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
+            ),
+            flexibleSpace: FlexibleSpaceBar(
+              collapseMode: CollapseMode.parallax,
+              background: _buildGallery(property.id, imageUrls, slideCount),
+            ),
+          ),
+          SliverPadding(
+            padding: const EdgeInsets.all(AppSpacing.pagePadding),
+            sliver: SliverToBoxAdapter(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: <Widget>[
+                  Wrap(
+                    spacing: AppSpacing.sm,
+                    runSpacing: AppSpacing.xs,
+                    crossAxisAlignment: WrapCrossAlignment.center,
                     children: <Widget>[
-                      Text(
-                        property.description ??
-                            'Belum ada deskripsi tambahan untuk unit ini.',
-                        style: AppTypography.bodyMedium15,
+                      CategoryBadge(label: property.category!.name),
+                      AvailabilityBadge(status: property.availabilityStatus),
+                      ViewsBadge(viewsCount: viewsCount),
+                    ],
+                  ),
+                  const SizedBox(height: AppSpacing.md),
+                  Text(property.title, style: AppTypography.h2),
+                  const SizedBox(height: AppSpacing.xs),
+                  Row(
+                    children: <Widget>[
+                      const Icon(
+                        Icons.location_on_outlined,
+                        size: 16,
+                        color: AppColors.slate500,
                       ),
-                      if (property.addressDetail != null &&
-                          property.addressDetail!.trim().isNotEmpty) ...<Widget>[
-                        const Padding(
-                          padding: EdgeInsets.symmetric(vertical: AppSpacing.md),
-                          child: Divider(height: 1),
+                      const SizedBox(width: AppSpacing.xs),
+                      Expanded(
+                        child: Text(
+                          property.location?.displayName ?? '-',
+                          style: AppTypography.bodyNormal,
                         ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: AppSpacing.md),
+                  Container(
+                    padding: const EdgeInsets.all(AppSpacing.lg),
+                    decoration: BoxDecoration(
+                      color: AppColors.emerald50,
+                      borderRadius: BorderRadius.circular(AppSpacing.radiusMd),
+                      border: Border.all(color: AppColors.emerald200),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: <Widget>[
                         Text(
-                          'Alamat Lengkap',
+                          'Harga Indikatif',
                           style: AppTypography.caption.copyWith(
-                            color: AppColors.slate500,
+                            color: AppColors.emerald800,
                           ),
                         ),
                         const SizedBox(height: AppSpacing.xs),
                         Text(
-                          property.addressDetail!,
-                          style: AppTypography.bodyNormal.copyWith(
-                            color: AppColors.slate900,
+                          AppFormatters.rupiah(property.price),
+                          style: AppTypography.numeric(
+                            AppTypography.h2.copyWith(
+                              color: AppColors.emerald600,
+                              fontSize: 24,
+                            ),
                           ),
                         ),
                       ],
-                    ],
+                    ),
                   ),
-                ),
-              ),
-              const SizedBox(height: AppSpacing.xl),
-              KprCalculatorCard(propertyPrice: property.price),
-              const SizedBox(height: AppSpacing.xl),
-              const Text('Lokasi & Peta', style: AppTypography.h3),
-              const SizedBox(height: AppSpacing.md),
-              _LocationSection(property: property),
-              const SizedBox(height: AppSpacing.xxl),
-            ],
-          ),
-        ),
-        const CustomerFooter(),
-      ],
-    );
-  }
-
-  Widget _buildGallery(List<String?> imageUrls, int slideCount) {
-    return SizedBox(
-      height: 260,
-      child: Stack(
-        fit: StackFit.expand,
-        children: <Widget>[
-          PageView.builder(
-            controller: _galleryController,
-            itemCount: slideCount,
-            onPageChanged: (int index) {
-              setState(() => _currentSlide = index);
-            },
-            itemBuilder: (BuildContext context, int index) {
-              final String? url = imageUrls.isEmpty ? null : imageUrls[index];
-              return GestureDetector(
-                onTap: url != null ? () => _openLightbox(imageUrls, index) : null,
-                child: url != null
-                    ? Image.network(
-                        url,
-                        fit: BoxFit.cover,
-                        errorBuilder: (_, _, _) => const _GalleryPlaceholder(),
-                      )
-                    : const _GalleryPlaceholder(),
-              );
-            },
-          ),
-          Positioned(
-            bottom: AppSpacing.md,
-            right: AppSpacing.md,
-            child: Container(
-              padding: const EdgeInsets.symmetric(
-                horizontal: AppSpacing.md,
-                vertical: AppSpacing.xs,
-              ),
-              decoration: BoxDecoration(
-                color: AppColors.slate900.withValues(alpha: 0.78),
-                borderRadius: BorderRadius.circular(AppSpacing.radiusPill),
-              ),
-              child: Text(
-                '${_currentSlide + 1} / $slideCount',
-                style: AppTypography.caption.copyWith(color: AppColors.white),
+                  const SizedBox(height: AppSpacing.xl),
+                  const Text('Spesifikasi Unit', style: AppTypography.h3),
+                  const SizedBox(height: AppSpacing.md),
+                  _SpecificationsGrid(property: property),
+                  const SizedBox(height: AppSpacing.xl),
+                  const Text('Deskripsi & Alamat', style: AppTypography.h3),
+                  const SizedBox(height: AppSpacing.sm),
+                  Card(
+                    child: Padding(
+                      padding: const EdgeInsets.all(AppSpacing.cardPadding),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: <Widget>[
+                          Text(
+                            property.description ??
+                                'Belum ada deskripsi tambahan untuk unit ini.',
+                            style: AppTypography.bodyMedium15,
+                          ),
+                          if (property.addressDetail != null &&
+                              property.addressDetail!.trim().isNotEmpty) ...<Widget>[
+                            const Padding(
+                              padding:
+                                  EdgeInsets.symmetric(vertical: AppSpacing.md),
+                              child: Divider(height: 1),
+                            ),
+                            Text(
+                              'Alamat Lengkap',
+                              style: AppTypography.caption.copyWith(
+                                color: AppColors.slate500,
+                              ),
+                            ),
+                            const SizedBox(height: AppSpacing.xs),
+                            Text(
+                              property.addressDetail!,
+                              style: AppTypography.bodyNormal.copyWith(
+                                color: AppColors.slate900,
+                              ),
+                            ),
+                          ],
+                        ],
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: AppSpacing.xl),
+                  KprCalculatorCard(propertyPrice: property.price),
+                  const SizedBox(height: AppSpacing.xl),
+                  const Text('Lokasi & Peta', style: AppTypography.h3),
+                  const SizedBox(height: AppSpacing.md),
+                  _LocationSection(property: property),
+                  const BottomPadding(minimum: AppSpacing.xl),
+                ],
               ),
             ),
           ),
-          if (imageUrls.any((String? u) => u != null))
-            Positioned(
-              bottom: AppSpacing.md,
-              left: AppSpacing.md,
+        ],
+      ),
+    );
+  }
+
+  Widget _buildGallery(int propertyId, List<String?> imageUrls, int slideCount) {
+    final bool disableAnimations = MediaQuery.disableAnimationsOf(context);
+
+    return Stack(
+      fit: StackFit.expand,
+      children: <Widget>[
+        PageView.builder(
+          controller: _galleryController,
+          itemCount: slideCount,
+          onPageChanged: (int index) {
+            AppHaptics.selection();
+            setState(() => _currentSlide = index);
+          },
+          itemBuilder: (BuildContext context, int index) {
+            final String? url = imageUrls.isEmpty ? null : imageUrls[index];
+            final Widget imageWidget = url != null
+                ? Image.network(
+                    url,
+                    fit: BoxFit.cover,
+                    errorBuilder: (_, _, _) => const _GalleryPlaceholder(),
+                  )
+                : const _GalleryPlaceholder();
+
+            return GestureDetector(
+              onTap: url != null ? () => _openLightbox(imageUrls, index) : null,
+              child: index == 0
+                  ? Hero(
+                      tag: 'property_hero_$propertyId',
+                      child: imageWidget,
+                    )
+                  : imageWidget,
+            );
+          },
+        ),
+        const IgnorePointer(
+          child: Align(
+            alignment: Alignment.topCenter,
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                  colors: <Color>[Colors.black38, Colors.transparent],
+                ),
+              ),
+              child: SizedBox(height: 88, width: double.infinity),
+            ),
+          ),
+        ),
+        Positioned(
+          bottom: AppSpacing.md,
+          right: AppSpacing.md,
+          child: Container(
+            padding: const EdgeInsets.symmetric(
+              horizontal: AppSpacing.md,
+              vertical: AppSpacing.xs,
+            ),
+            decoration: BoxDecoration(
+              color: AppColors.slate900.withValues(alpha: 0.78),
+              borderRadius: BorderRadius.circular(AppSpacing.radiusPill),
+            ),
+            child: Text(
+              '${_currentSlide + 1} / $slideCount',
+              style: AppTypography.numeric(
+                AppTypography.caption.copyWith(color: AppColors.white),
+              ),
+            ),
+          ),
+        ),
+        if (slideCount > 1)
+          Positioned(
+            bottom: AppSpacing.lg,
+            left: 0,
+            right: 0,
+            child: IgnorePointer(
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: List<Widget>.generate(slideCount, (int index) {
+                  final bool active = index == _currentSlide;
+                  return AnimatedContainer(
+                    duration: disableAnimations
+                        ? Duration.zero
+                        : const Duration(milliseconds: 180),
+                    margin: const EdgeInsets.symmetric(horizontal: 3),
+                    width: active ? 18 : 6,
+                    height: 6,
+                    decoration: BoxDecoration(
+                      color: active
+                          ? AppColors.white
+                          : AppColors.white.withValues(alpha: 0.5),
+                      borderRadius:
+                          BorderRadius.circular(AppSpacing.radiusPill),
+                    ),
+                  );
+                }),
+              ),
+            ),
+          ),
+        if (imageUrls.any((String? u) => u != null))
+          Positioned(
+            bottom: AppSpacing.sm,
+            left: AppSpacing.md,
+            child: Material(
+              color: AppColors.slate900.withValues(alpha: 0.78),
+              borderRadius: BorderRadius.circular(AppSpacing.radiusPill),
               child: InkWell(
+                borderRadius: BorderRadius.circular(AppSpacing.radiusPill),
                 onTap: () => _openLightbox(imageUrls, _currentSlide),
-                child: Container(
+                child: Padding(
                   padding: const EdgeInsets.symmetric(
                     horizontal: AppSpacing.md,
-                    vertical: AppSpacing.xs,
-                  ),
-                  decoration: BoxDecoration(
-                    color: AppColors.slate900.withValues(alpha: 0.78),
-                    borderRadius: BorderRadius.circular(AppSpacing.radiusPill),
+                    vertical: AppSpacing.sm,
                   ),
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
@@ -349,7 +451,7 @@ class _PropertyDetailScreenState extends ConsumerState<PropertyDetailScreen> {
                         size: 14,
                         color: AppColors.white,
                       ),
-                      const SizedBox(width: 4),
+                      const SizedBox(width: AppSpacing.xs),
                       Text(
                         'Perbesar',
                         style: AppTypography.caption.copyWith(
@@ -361,8 +463,8 @@ class _PropertyDetailScreenState extends ConsumerState<PropertyDetailScreen> {
                 ),
               ),
             ),
-        ],
-      ),
+          ),
+      ],
     );
   }
 }
@@ -401,21 +503,76 @@ class _GalleryPlaceholder extends StatelessWidget {
   }
 }
 
-class _FullscreenGalleryDialog extends StatelessWidget {
-  const _FullscreenGalleryDialog({
+class _FullscreenGalleryPage extends StatefulWidget {
+  const _FullscreenGalleryPage({
     required this.imageUrls,
     required this.initialIndex,
   });
 
-  final List<String?> imageUrls;
+  final List<String> imageUrls;
   final int initialIndex;
 
   @override
+  State<_FullscreenGalleryPage> createState() => _FullscreenGalleryPageState();
+}
+
+class _FullscreenGalleryPageState extends State<_FullscreenGalleryPage> {
+  late final PageController _controller;
+  late int _currentIndex;
+  bool _isZoomed = false;
+  double _dragOffsetY = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    _currentIndex = widget.initialIndex.clamp(0, widget.imageUrls.length - 1);
+    _controller = PageController(initialPage: _currentIndex);
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  void _handleScaleStateChanged(PhotoViewScaleState state) {
+    final bool zoomed = state != PhotoViewScaleState.initial &&
+        state != PhotoViewScaleState.zoomedOut;
+    if (zoomed == _isZoomed && (!zoomed || _dragOffsetY == 0)) return;
+    setState(() {
+      _isZoomed = zoomed;
+      if (zoomed) {
+        _dragOffsetY = 0;
+      }
+    });
+  }
+
+  void _handleVerticalDragUpdate(DragUpdateDetails details) {
+    final double nextOffset = (_dragOffsetY + details.delta.dy).clamp(0.0, 220.0);
+    if (nextOffset == _dragOffsetY) return;
+    setState(() => _dragOffsetY = nextOffset);
+  }
+
+  void _handleVerticalDragEnd(DragEndDetails details) {
+    if (_dragOffsetY > 100 || (details.primaryVelocity ?? 0) > 350) {
+      AppHaptics.selection();
+      Navigator.of(context).pop();
+      return;
+    }
+    if (_dragOffsetY != 0) {
+      setState(() => _dragOffsetY = 0);
+    }
+  }
+
+  void _handleVerticalDragCancel() {
+    if (_dragOffsetY != 0) {
+      setState(() => _dragOffsetY = 0);
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
-    final List<String> validUrls = imageUrls.whereType<String>().toList();
-    final PageController controller = PageController(
-      initialPage: initialIndex.clamp(0, validUrls.length - 1),
-    );
+    final bool reduceMotion = MediaQuery.disableAnimationsOf(context);
 
     return Scaffold(
       backgroundColor: Colors.black,
@@ -423,26 +580,59 @@ class _FullscreenGalleryDialog extends StatelessWidget {
         backgroundColor: Colors.black,
         foregroundColor: AppColors.white,
         shape: const Border(),
-        title: const Text('Galeri Properti'),
-      ),
-      body: PhotoViewGallery.builder(
-        pageController: controller,
-        itemCount: validUrls.length,
-        builder: (BuildContext context, int index) {
-          return PhotoViewGalleryPageOptions(
-            imageProvider: NetworkImage(validUrls[index]),
-            minScale: PhotoViewComputedScale.contained,
-            maxScale: PhotoViewComputedScale.covered * 2.5,
-            errorBuilder: (_, _, _) => const Center(
-              child: Icon(
-                Icons.broken_image_outlined,
-                color: AppColors.white,
-                size: 48,
-              ),
+        leading: IconButton(
+          tooltip: 'Tutup galeri',
+          icon: const Icon(Icons.close),
+          onPressed: () {
+            AppHaptics.selection();
+            Navigator.of(context).pop();
+          },
+        ),
+        title: Text(
+          'Galeri (${_currentIndex + 1}/${widget.imageUrls.length})',
+          style: AppTypography.numeric(
+            AppTypography.sectionLabel.copyWith(
+              color: AppColors.white,
+              fontSize: 16,
             ),
-          );
-        },
-        backgroundDecoration: const BoxDecoration(color: Colors.black),
+          ),
+        ),
+      ),
+      body: GestureDetector(
+        onVerticalDragUpdate: _isZoomed ? null : _handleVerticalDragUpdate,
+        onVerticalDragEnd: _isZoomed ? null : _handleVerticalDragEnd,
+        onVerticalDragCancel: _isZoomed ? null : _handleVerticalDragCancel,
+        child: Transform.translate(
+          offset: Offset(0, reduceMotion ? 0 : _dragOffsetY),
+          child: PhotoViewGallery.builder(
+            pageController: _controller,
+            itemCount: widget.imageUrls.length,
+            scaleStateChangedCallback: _handleScaleStateChanged,
+            onPageChanged: (int index) {
+              AppHaptics.selection();
+              setState(() {
+                _currentIndex = index;
+                _isZoomed = false;
+                _dragOffsetY = 0;
+              });
+            },
+            builder: (BuildContext context, int index) {
+              return PhotoViewGalleryPageOptions(
+                imageProvider: NetworkImage(widget.imageUrls[index]),
+                minScale: PhotoViewComputedScale.contained,
+                maxScale: PhotoViewComputedScale.covered * 2.5,
+                errorBuilder: (_, _, _) => const Center(
+                  child: Icon(
+                    Icons.broken_image_outlined,
+                    color: AppColors.white,
+                    size: 48,
+                  ),
+                ),
+              );
+            },
+            backgroundDecoration: const BoxDecoration(color: Colors.black),
+          ),
+        ),
       ),
     );
   }
@@ -489,14 +679,14 @@ class _SpecificationsGrid extends StatelessWidget {
         icon: Icons.bolt_outlined,
       ),
       (
-        label: 'Sertifikat',
+        label: 'Legalitas',
         value: property.certificateType ?? '-',
         icon: Icons.verified_outlined,
       ),
       (
-        label: 'Status Unit',
+        label: 'Ketersediaan',
         value: property.availabilityStatus.label,
-        icon: Icons.info_outline,
+        icon: Icons.event_available_outlined,
       ),
     ];
 
@@ -508,7 +698,7 @@ class _SpecificationsGrid extends StatelessWidget {
         crossAxisCount: 2,
         crossAxisSpacing: AppSpacing.md,
         mainAxisSpacing: AppSpacing.md,
-        childAspectRatio: 2.15,
+        childAspectRatio: 2.05,
       ),
       itemBuilder: (BuildContext context, int index) {
         final item = items[index];
@@ -538,7 +728,7 @@ class _SpecificationsGrid extends StatelessWidget {
                       item.value,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: AppTypography.sectionLabel,
+                      style: AppTypography.numeric(AppTypography.sectionLabel),
                     ),
                   ],
                 ),
@@ -570,23 +760,48 @@ class _LocationSection extends StatelessWidget {
           children: <Widget>[
             ClipRRect(
               borderRadius: BorderRadius.circular(AppSpacing.radiusMd),
-              child: hasCoords && EnvConfig.hasMapsApiKey
+              child: hasCoords && EnvConfig.isEmbeddedMapEnabled
                   ? SizedBox(
                       height: 200,
-                      child: GoogleMap(
-                        initialCameraPosition: CameraPosition(
-                          target: LatLng(lat, lng),
-                          zoom: 15,
-                        ),
-                        markers: <Marker>{
-                          Marker(
-                            markerId: MarkerId('property_${property.id}'),
-                            position: LatLng(lat, lng),
-                            infoWindow: InfoWindow(title: property.title),
+                      child: FlutterMap(
+                        options: MapOptions(
+                          initialCenter: LatLng(lat, lng),
+                          initialZoom: 15,
+                          minZoom: 3,
+                          maxZoom: 18,
+                          interactionOptions: const InteractionOptions(
+                            flags:
+                                InteractiveFlag.all & ~InteractiveFlag.rotate,
                           ),
-                        },
-                        myLocationButtonEnabled: false,
-                        zoomControlsEnabled: false,
+                        ),
+                        children: <Widget>[
+                          TileLayer(
+                            urlTemplate:
+                                'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+                            userAgentPackageName: 'id.rindangalam.customer',
+                            tileProvider: NetworkTileProvider(
+                              silenceExceptions: true,
+                            ),
+                          ),
+                          MarkerLayer(
+                            markers: <Marker>[
+                              Marker(
+                                point: LatLng(lat, lng),
+                                width: 40,
+                                height: 40,
+                                alignment: Alignment.topCenter,
+                                child: const Icon(
+                                  Icons.location_pin,
+                                  color: AppColors.errorText,
+                                  size: 40,
+                                ),
+                              ),
+                            ],
+                          ),
+                          SimpleAttributionLayer.singleLink(
+                            text: '© OpenStreetMap contributors',
+                          ),
+                        ],
                       ),
                     )
                   : ConstrainedBox(
@@ -614,12 +829,16 @@ class _LocationSection extends StatelessWidget {
                               Text(
                                 'Koordinat: ${lat.toStringAsFixed(6)}, ${lng.toStringAsFixed(6)}',
                                 textAlign: TextAlign.center,
-                                style: AppTypography.captionRegular,
+                                style: AppTypography.numeric(
+                                  AppTypography.captionRegular,
+                                ),
                               ),
                             ],
                             const SizedBox(height: AppSpacing.xs),
-                            const Text(
-                              'Peta tertanam aktif setelah Google Maps API Key ditambahkan.',
+                            Text(
+                              hasCoords
+                                  ? 'Peta tertanam dinonaktifkan. Gunakan tombol Petunjuk Arah di bawah.'
+                                  : 'Koordinat lokasi belum tersedia. Gunakan tombol Petunjuk Arah di bawah.',
                               textAlign: TextAlign.center,
                               style: AppTypography.captionRegular,
                             ),
@@ -635,12 +854,15 @@ class _LocationSection extends StatelessWidget {
             ],
             const SizedBox(height: AppSpacing.md),
             OutlinedButton.icon(
-              onPressed: () => ExternalLauncher.openGoogleMaps(
-                context,
-                googleMapsUrl: property.googleMapsUrl,
-                latitude: lat,
-                longitude: lng,
-              ),
+              onPressed: () {
+                AppHaptics.light();
+                ExternalLauncher.openGoogleMaps(
+                  context,
+                  googleMapsUrl: property.googleMapsUrl,
+                  latitude: lat,
+                  longitude: lng,
+                );
+              },
               icon: const Icon(Icons.directions_outlined, size: 18),
               label: const Text('Petunjuk Arah (Buka di Google Maps)'),
             ),
@@ -689,9 +911,11 @@ class _StickyBookingBar extends StatelessWidget {
                     AppFormatters.rupiah(property.price),
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
-                    style: AppTypography.sectionLabel.copyWith(
-                      color: AppColors.emerald600,
-                      fontSize: 15,
+                    style: AppTypography.numeric(
+                      AppTypography.sectionLabel.copyWith(
+                        color: AppColors.emerald600,
+                        fontSize: 15,
+                      ),
                     ),
                   ),
                 ],
@@ -705,7 +929,7 @@ class _StickyBookingBar extends StatelessWidget {
                 style: ElevatedButton.styleFrom(
                   padding: const EdgeInsets.symmetric(
                     horizontal: AppSpacing.md,
-                    vertical: 10,
+                    vertical: AppSpacing.md,
                   ),
                 ),
                 child: Text(

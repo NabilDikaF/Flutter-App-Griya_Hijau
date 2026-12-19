@@ -88,10 +88,11 @@ class AboutScreen extends StatelessWidget {
     return CustomerScaffold(
       currentPath: '/tentang-kami',
       title: 'Tentang Kami',
-      body: ListView(
-        padding: EdgeInsets.zero,
-        children: <Widget>[
-          _buildHero(),
+      body: Scrollbar(
+        child: ListView(
+          padding: EdgeInsets.zero,
+          children: <Widget>[
+            _buildHero(),
           Padding(
             padding: const EdgeInsets.all(AppSpacing.pagePadding),
             child: Column(
@@ -130,9 +131,11 @@ class AboutScreen extends StatelessWidget {
                           children: <Widget>[
                             Text(
                               stat.value,
-                              style: AppTypography.h2.copyWith(
-                                color: AppColors.emerald800,
-                                fontSize: 22,
+                              style: AppTypography.numeric(
+                                AppTypography.h2.copyWith(
+                                  color: AppColors.emerald800,
+                                  fontSize: 22,
+                                ),
                               ),
                             ),
                             const SizedBox(height: AppSpacing.xs),
@@ -392,11 +395,14 @@ class AboutScreen extends StatelessWidget {
                           foregroundColor: AppColors.white,
                           side: const BorderSide(color: AppColors.emerald200),
                         ),
-                        onPressed: () => ExternalLauncher.openWhatsapp(
-                          context,
-                          prefilledMessage:
-                              'Halo admin ${CompanyConfig.brandName}, saya ingin menjadwalkan survei lokasi properti.',
-                        ),
+                        onPressed: () {
+                          AppHaptics.light();
+                          ExternalLauncher.openWhatsapp(
+                            context,
+                            prefilledMessage:
+                                'Halo admin ${CompanyConfig.brandName}, saya ingin menjadwalkan survei lokasi properti.',
+                          );
+                        },
                         icon: const Icon(Icons.chat_outlined, size: 18),
                         label: const Text('Hubungi via WhatsApp'),
                       ),
@@ -406,8 +412,9 @@ class AboutScreen extends StatelessWidget {
               ],
             ),
           ),
-          const CustomerFooter(),
+          const BottomPadding(),
         ],
+      ),
       ),
     );
   }
@@ -424,11 +431,6 @@ class AboutScreen extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
-          Text(
-            'Beranda / Tentang Kami',
-            style: AppTypography.caption.copyWith(color: AppColors.emerald200),
-          ),
-          const SizedBox(height: AppSpacing.sm),
           Text(
             'Tentang ${CompanyConfig.brandName}',
             style: AppTypography.h2.copyWith(color: AppColors.white),

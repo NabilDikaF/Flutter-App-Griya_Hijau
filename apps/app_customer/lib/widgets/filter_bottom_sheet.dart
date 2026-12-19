@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:material_ui/material_ui.dart';
 import 'package:shared/shared.dart';
 
@@ -53,15 +55,8 @@ class FilterBottomSheet extends StatefulWidget {
     required CatalogFilter initialFilter,
     required List<Location> locations,
   }) {
-    return showModalBottomSheet<CatalogFilter>(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: AppColors.white,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(
-          top: Radius.circular(AppSpacing.radiusLg),
-        ),
-      ),
+    return showAppModalBottomSheet<CatalogFilter>(
+      context,
       builder: (_) => FilterBottomSheet(
         initialFilter: initialFilter,
         locations: locations,
@@ -89,22 +84,27 @@ class _FilterBottomSheetState extends State<FilterBottomSheet> {
           l.city.toLowerCase().contains(q);
     }).toList(growable: false);
 
-    return SafeArea(
-      child: DraggableScrollableSheet(
-        expand: false,
-        initialChildSize: 0.78,
-        minChildSize: 0.5,
-        maxChildSize: 0.92,
-        builder: (BuildContext context, ScrollController scrollController) {
-          return Column(
+    return LayoutBuilder(
+      builder: (BuildContext context, BoxConstraints constraints) {
+        final bool keyboardOpen = MediaQuery.viewInsetsOf(context).bottom > 0;
+        final double targetMaxHeight = keyboardOpen
+            ? constraints.maxHeight
+            : math.min(
+                constraints.maxHeight,
+                MediaQuery.sizeOf(context).height * 0.80,
+              );
+        return ConstrainedBox(
+          constraints: BoxConstraints(maxHeight: targetMaxHeight),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: <Widget>[
               Padding(
                 padding: const EdgeInsets.fromLTRB(
-                  AppSpacing.lg,
-                  AppSpacing.md,
+                  AppSpacing.pagePadding,
+                  0,
                   AppSpacing.sm,
-                  AppSpacing.sm,
+                  AppSpacing.xs,
                 ),
                 child: Row(
                   children: <Widget>[
@@ -123,111 +123,128 @@ class _FilterBottomSheetState extends State<FilterBottomSheet> {
                 ),
               ),
               const Divider(height: 1),
-              Expanded(
-                child: ListView(
-                  controller: scrollController,
-                  padding: const EdgeInsets.all(AppSpacing.lg),
-                  children: <Widget>[
-                    const Text('Rentang Harga', style: AppTypography.sectionLabel),
-                    const SizedBox(height: AppSpacing.sm),
-                    Wrap(
-                      spacing: AppSpacing.sm,
-                      runSpacing: AppSpacing.sm,
-                      children: _pricePresets.map((_PriceRangePreset preset) {
-                        final bool selected =
-                            preset.matches(_minPrice, _maxPrice);
-                        return ChoiceChip(
-                          label: Text(preset.label),
-                          selected: selected,
-                          selectedColor: AppColors.emerald500,
-                          backgroundColor: AppColors.white,
-                          checkmarkColor: AppColors.white,
-                          labelStyle: AppTypography.caption.copyWith(
-                            color: selected ? AppColors.white : AppColors.slate900,
-                            fontWeight: FontWeight.w600,
-                          ),
-                          onSelected: (_) {
-                            setState(() {
-                              _minPrice = preset.minPrice;
-                              _maxPrice = preset.maxPrice;
-                            });
-                          },
-                        );
-                      }).toList(growable: false),
-                    ),
-                    const SizedBox(height: AppSpacing.lg),
-                    const Text(
-                      'Status Ketersediaan',
-                      style: AppTypography.sectionLabel,
-                    ),
-                    const SizedBox(height: AppSpacing.sm),
-                    Wrap(
-                      spacing: AppSpacing.sm,
-                      runSpacing: AppSpacing.sm,
+              Flexible(
+                child: Scrollbar(
+                  child: SingleChildScrollView(
+                    padding: const EdgeInsets.all(AppSpacing.pagePadding),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: <Widget>[
-                        ChoiceChip(
-                          label: const Text('Semua'),
-                          selected: _status == null,
-                          selectedColor: AppColors.emerald500,
-                          backgroundColor: AppColors.white,
-                          checkmarkColor: AppColors.white,
-                          labelStyle: AppTypography.caption.copyWith(
-                            color: _status == null
-                                ? AppColors.white
-                                : AppColors.slate900,
-                            fontWeight: FontWeight.w600,
-                          ),
-                          onSelected: (_) => setState(() => _status = null),
+                        const Text(
+                          'Rentang Harga',
+                          style: AppTypography.sectionLabel,
                         ),
-                        for (final AvailabilityStatus item
-                            in AvailabilityStatus.values)
-                          ChoiceChip(
-                            label: Text(item.label),
-                            selected: _status == item,
-                            selectedColor: AppColors.emerald500,
-                            backgroundColor: AppColors.white,
-                            checkmarkColor: AppColors.white,
-                            labelStyle: AppTypography.caption.copyWith(
-                              color: _status == item
-                                  ? AppColors.white
-                                  : AppColors.slate900,
-                              fontWeight: FontWeight.w600,
+                        const SizedBox(height: AppSpacing.sm),
+                        Wrap(
+                          spacing: AppSpacing.sm,
+                          runSpacing: AppSpacing.sm,
+                          children: _pricePresets.map((_PriceRangePreset preset) {
+                            final bool selected =
+                                preset.matches(_minPrice, _maxPrice);
+                            return ChoiceChip(
+                              label: Text(preset.label),
+                              selected: selected,
+                              selectedColor: AppColors.emerald500,
+                              backgroundColor: AppColors.white,
+                              checkmarkColor: AppColors.white,
+                              labelStyle: AppTypography.caption.copyWith(
+                                color: selected
+                                    ? AppColors.white
+                                    : AppColors.slate900,
+                                fontWeight: FontWeight.w600,
+                              ),
+                              onSelected: (_) {
+                                setState(() {
+                                  _minPrice = preset.minPrice;
+                                  _maxPrice = preset.maxPrice;
+                                });
+                              },
+                            );
+                          }).toList(growable: false),
+                        ),
+                        const SizedBox(height: AppSpacing.lg),
+                        const Text(
+                          'Status Ketersediaan',
+                          style: AppTypography.sectionLabel,
+                        ),
+                        const SizedBox(height: AppSpacing.sm),
+                        Wrap(
+                          spacing: AppSpacing.sm,
+                          runSpacing: AppSpacing.sm,
+                          children: <Widget>[
+                            ChoiceChip(
+                              label: const Text('Semua'),
+                              selected: _status == null,
+                              selectedColor: AppColors.emerald500,
+                              backgroundColor: AppColors.white,
+                              checkmarkColor: AppColors.white,
+                              labelStyle: AppTypography.caption.copyWith(
+                                color: _status == null
+                                    ? AppColors.white
+                                    : AppColors.slate900,
+                                fontWeight: FontWeight.w600,
+                              ),
+                              onSelected: (_) => setState(() => _status = null),
                             ),
-                            onSelected: (_) => setState(() => _status = item),
+                            for (final AvailabilityStatus item
+                                in AvailabilityStatus.values)
+                              ChoiceChip(
+                                label: Text(item.label),
+                                selected: _status == item,
+                                selectedColor: AppColors.emerald500,
+                                backgroundColor: AppColors.white,
+                                checkmarkColor: AppColors.white,
+                                labelStyle: AppTypography.caption.copyWith(
+                                  color: _status == item
+                                      ? AppColors.white
+                                      : AppColors.slate900,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                                onSelected: (_) =>
+                                    setState(() => _status = item),
+                              ),
+                          ],
+                        ),
+                        const SizedBox(height: AppSpacing.lg),
+                        const Text(
+                          'Pilih Daerah',
+                          style: AppTypography.sectionLabel,
+                        ),
+                        const SizedBox(height: AppSpacing.sm),
+                        TextField(
+                          onChanged: (String value) {
+                            setState(() => _locationSearch = value);
+                          },
+                          decoration: const InputDecoration(
+                            hintText: 'Cari kecamatan atau kota...',
+                            prefixIcon:
+                                Icon(Icons.search, color: AppColors.slate500),
+                          ),
+                        ),
+                        const SizedBox(height: AppSpacing.sm),
+                        _LocationOptionTile(
+                          label: 'Semua daerah',
+                          selected: _locationId == null,
+                          onTap: () => setState(() => _locationId = null),
+                        ),
+                        for (final Location loc in visibleLocations)
+                          _LocationOptionTile(
+                            label: loc.displayName,
+                            selected: _locationId == loc.id,
+                            onTap: () => setState(() => _locationId = loc.id),
                           ),
                       ],
                     ),
-                    const SizedBox(height: AppSpacing.lg),
-                    const Text('Pilih Daerah', style: AppTypography.sectionLabel),
-                    const SizedBox(height: AppSpacing.sm),
-                    TextField(
-                      onChanged: (String value) {
-                        setState(() => _locationSearch = value);
-                      },
-                      decoration: const InputDecoration(
-                        hintText: 'Cari kecamatan atau kota...',
-                        prefixIcon:
-                            Icon(Icons.search, color: AppColors.slate500),
-                      ),
-                    ),
-                    const SizedBox(height: AppSpacing.sm),
-                    _LocationOptionTile(
-                      label: 'Semua daerah',
-                      selected: _locationId == null,
-                      onTap: () => setState(() => _locationId = null),
-                    ),
-                    for (final Location loc in visibleLocations)
-                      _LocationOptionTile(
-                        label: loc.displayName,
-                        selected: _locationId == loc.id,
-                        onTap: () => setState(() => _locationId = loc.id),
-                      ),
-                  ],
+                  ),
                 ),
               ),
               const Divider(height: 1),
               Padding(
-                padding: const EdgeInsets.all(AppSpacing.lg),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: AppSpacing.pagePadding,
+                  vertical: AppSpacing.md,
+                ),
                 child: Row(
                   children: <Widget>[
                     Expanded(
@@ -272,9 +289,9 @@ class _FilterBottomSheetState extends State<FilterBottomSheet> {
                 ),
               ),
             ],
-          );
-        },
-      ),
+          ),
+        );
+      },
     );
   }
 }

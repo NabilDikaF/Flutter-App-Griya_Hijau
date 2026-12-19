@@ -1,6 +1,5 @@
-import 'package:flutter/foundation.dart';
-import 'package:flutter/gestures.dart';
-import 'package:google_maps_flutter/google_maps_flutter.dart';
+import 'package:flutter_map/flutter_map.dart';
+import 'package:latlong2/latlong.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared/shared.dart';
 
@@ -8,7 +7,7 @@ import '../core/env_config.dart';
 import '../core/external_launcher.dart';
 
 /// Pemilih titik koordinat properti (`latitude`, `longitude`) untuk `Tugas 3.5`.
-/// Admin dapat mengetuk/menggeser pin GoogleMap secara langsung atau menempel
+/// Admin dapat mengetuk peta secara langsung untuk memindahkan pin atau menempel
 /// tautan Google Maps agar koordinat diekstrak otomatis.
 class LocationPickerField extends StatefulWidget {
   const LocationPickerField({
@@ -61,7 +60,12 @@ class LocationPickerField extends StatefulWidget {
 }
 
 class _LocationPickerFieldState extends State<LocationPickerField> {
-  GoogleMapController? _mapController;
+  static const double _minZoom = 3.0;
+  static const double _maxZoom = 18.0;
+
+  final MapController _mapController = MapController();
+  bool _isMapReady = false;
+  double _currentZoom = 14.0;
 
   double get _currentLat =>
       double.tryParse(widget.latitudeController.text.trim()) ??
@@ -99,16 +103,25 @@ class _LocationPickerFieldState extends State<LocationPickerField> {
       widget.googleMapsUrlController.text =
           'https://maps.google.com/?q=$latText,$lngText';
     }
-    _mapController?.animateCamera(
-      CameraUpdate.newLatLng(LatLng(lat, lng)),
-    );
+    if (_isMapReady) {
+      _mapController.move(LatLng(lat, lng), _currentZoom);
+    }
     setState(() {});
     widget.onCoordinatesChanged?.call();
   }
 
+  void _zoomBy(double delta) {
+    AppHaptics.selection();
+    final double nextZoom = (_currentZoom + delta).clamp(_minZoom, _maxZoom);
+    setState(() => _currentZoom = nextZoom);
+    if (_isMapReady) {
+      _mapController.move(LatLng(_currentLat, _currentLng), nextZoom);
+    }
+  }
+
   @override
   void dispose() {
-    _mapController?.dispose();
+    _mapController.dispose();
     super.dispose();
   }
 
@@ -122,11 +135,11 @@ class _LocationPickerFieldState extends State<LocationPickerField> {
         const Text('Pilih Koordinat Peta', style: AppTypography.sectionLabel),
         const SizedBox(height: AppSpacing.xs),
         const Text(
-          'Ketuk peta atau seret pin untuk menandai lokasi, atau tempel tautan Google Maps di bawah.',
+          'Ketuk peta untuk menandai lokasi, atau tempel tautan Google Maps di bawah.',
           style: AppTypography.captionRegular,
         ),
         const SizedBox(height: AppSpacing.sm),
-        if (EnvConfig.hasMapsApiKey)
+        if (EnvConfig.isEmbeddedMapEnabled)
           Container(
             height: 220,
             decoration: BoxDecoration(
@@ -134,29 +147,76 @@ class _LocationPickerFieldState extends State<LocationPickerField> {
               border: Border.all(color: AppColors.slate200),
             ),
             clipBehavior: Clip.antiAlias,
-            child: GoogleMap(
-              initialCameraPosition: CameraPosition(target: target, zoom: 14),
-              gestureRecognizers: <Factory<OneSequenceGestureRecognizer>>{
-                Factory<OneSequenceGestureRecognizer>(
-                  () => EagerGestureRecognizer(),
+            child: Stack(
+              children: <Widget>[
+                FlutterMap(
+                  mapController: _mapController,
+                  options: MapOptions(
+                    initialCenter: target,
+                    initialZoom: _currentZoom,
+                    minZoom: _minZoom,
+                    maxZoom: _maxZoom,
+                    onMapReady: () => _isMapReady = true,
+                    onPositionChanged: (MapCamera camera, bool hasGesture) {
+                      _currentZoom = camera.zoom;
+                    },
+                    onTap: (TapPosition _, LatLng point) {
+                      AppHaptics.selection();
+                      _applyCoordinates(point.latitude, point.longitude);
+                    },
+                    interactionOptions: const InteractionOptions(
+                      flags: InteractiveFlag.all & ~InteractiveFlag.rotate,
+                    ),
+                  ),
+                  children: <Widget>[
+                    TileLayer(
+                      urlTemplate:
+                          'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+                      userAgentPackageName: 'id.rindangalam.admin',
+                      tileProvider: NetworkTileProvider(
+                        silenceExceptions: true,
+                      ),
+                    ),
+                    MarkerLayer(
+                      markers: <Marker>[
+                        Marker(
+                          point: target,
+                          width: 40,
+                          height: 40,
+                          alignment: Alignment.topCenter,
+                          child: const Icon(
+                            Icons.location_pin,
+                            color: AppColors.errorText,
+                            size: 40,
+                          ),
+                        ),
+                      ],
+                    ),
+                    SimpleAttributionLayer.singleLink(
+                      text: '© OpenStreetMap contributors',
+                    ),
+                  ],
                 ),
-              },
-              onMapCreated: (GoogleMapController controller) {
-                _mapController = controller;
-              },
-              onTap: (LatLng point) =>
-                  _applyCoordinates(point.latitude, point.longitude),
-              markers: <Marker>{
-                Marker(
-                  markerId: const MarkerId('selected_property'),
-                  position: target,
-                  draggable: true,
-                  onDragEnd: (LatLng point) =>
-                      _applyCoordinates(point.latitude, point.longitude),
+                Positioned(
+                  top: AppSpacing.sm,
+                  right: AppSpacing.sm,
+                  child: Column(
+                    children: <Widget>[
+                      _MapZoomButton(
+                        tooltip: 'Perbesar peta',
+                        icon: Icons.add,
+                        onPressed: () => _zoomBy(1),
+                      ),
+                      const SizedBox(height: AppSpacing.xs),
+                      _MapZoomButton(
+                        tooltip: 'Perkecil peta',
+                        icon: Icons.remove,
+                        onPressed: () => _zoomBy(-1),
+                      ),
+                    ],
+                  ),
                 ),
-              },
-              myLocationButtonEnabled: false,
-              zoomControlsEnabled: true,
+              ],
             ),
           )
         else
@@ -167,8 +227,8 @@ class _LocationPickerFieldState extends State<LocationPickerField> {
               borderRadius: BorderRadius.circular(AppSpacing.radiusMd),
               border: Border.all(color: AppColors.slate200),
             ),
-            child: Row(
-              children: const <Widget>[
+            child: const Row(
+              children: <Widget>[
                 Icon(
                   Icons.map_outlined,
                   color: AppColors.emerald600,
@@ -177,7 +237,7 @@ class _LocationPickerFieldState extends State<LocationPickerField> {
                 SizedBox(width: AppSpacing.sm),
                 Expanded(
                   child: Text(
-                    'Peta interaktif siap digunakan setelah MAPS_API_KEY aktif. Anda tetap dapat menempelkan tautan Google Maps di bawah.',
+                    'Peta interaktif dinonaktifkan pada build ini. Anda tetap dapat menempelkan tautan Google Maps di bawah.',
                     style: AppTypography.caption,
                   ),
                 ),
@@ -243,6 +303,39 @@ class _LocationPickerFieldState extends State<LocationPickerField> {
           ),
         ),
       ],
+    );
+  }
+}
+
+class _MapZoomButton extends StatelessWidget {
+  const _MapZoomButton({
+    required this.tooltip,
+    required this.icon,
+    required this.onPressed,
+  });
+
+  final String tooltip;
+  final IconData icon;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: AppColors.white.withValues(alpha: 0.92),
+      elevation: 2,
+      borderRadius: BorderRadius.circular(AppSpacing.radiusSm),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(AppSpacing.radiusSm),
+        onTap: onPressed,
+        child: Tooltip(
+          message: tooltip,
+          child: SizedBox(
+            width: AppSpacing.touchTarget,
+            height: AppSpacing.touchTarget,
+            child: Icon(icon, size: 20, color: AppColors.slate900),
+          ),
+        ),
+      ),
     );
   }
 }

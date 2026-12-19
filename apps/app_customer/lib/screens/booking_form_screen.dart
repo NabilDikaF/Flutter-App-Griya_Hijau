@@ -149,12 +149,14 @@ class _BookingFormScreenState extends ConsumerState<BookingFormScreen> {
 
     setState(() => _submitError = null);
     if (!_formKey.currentState!.validate()) {
+      AppHaptics.heavy();
       return;
     }
     if (_intentType == IntentType.surveyLocation) {
       final String? surveyError =
           BookingFormScreen.validateSurveyDateTime(_preferredSurveyDate);
       if (surveyError != null) {
+        AppHaptics.heavy();
         setState(() => _submitError = surveyError);
         return;
       }
@@ -181,6 +183,7 @@ class _BookingFormScreenState extends ConsumerState<BookingFormScreen> {
               );
 
       if (!mounted) return;
+      AppHaptics.medium();
       context.go(
         '/booking-berhasil',
         extra: BookingSuccessArgs(
@@ -234,9 +237,10 @@ class _BookingFormScreenState extends ConsumerState<BookingFormScreen> {
     final bool isAvailable =
         property.availabilityStatus == AvailabilityStatus.available;
 
-    return ListView(
-      padding: const EdgeInsets.all(AppSpacing.pagePadding),
-      children: <Widget>[
+    return Scrollbar(
+      child: ListView(
+        padding: const EdgeInsets.all(AppSpacing.pagePadding),
+        children: <Widget>[
         Card(
           child: Padding(
             padding: const EdgeInsets.all(AppSpacing.cardPadding),
@@ -255,9 +259,11 @@ class _BookingFormScreenState extends ConsumerState<BookingFormScreen> {
                 const SizedBox(height: AppSpacing.xs),
                 Text(
                   '${property.location?.displayName ?? '-'} • ${AppFormatters.rupiah(property.price)}',
-                  style: AppTypography.bodyNormal.copyWith(
-                    color: AppColors.emerald600,
-                    fontWeight: FontWeight.w600,
+                  style: AppTypography.numeric(
+                    AppTypography.bodyNormal.copyWith(
+                      color: AppColors.emerald600,
+                      fontWeight: FontWeight.w600,
+                    ),
                   ),
                 ),
               ],
@@ -332,10 +338,13 @@ class _BookingFormScreenState extends ConsumerState<BookingFormScreen> {
                 title: 'Jadwalkan Survei Lokasi',
                 subtitle: 'Kunjungi unit terlebih dahulu bersama tim marketing.',
                 selected: _intentType == IntentType.surveyLocation,
-                onTap: () => setState(() {
-                  _intentType = IntentType.surveyLocation;
-                  _submitError = null;
-                }),
+                onTap: () {
+                  AppHaptics.selection();
+                  setState(() {
+                    _intentType = IntentType.surveyLocation;
+                    _submitError = null;
+                  });
+                },
               ),
               const SizedBox(height: AppSpacing.sm),
               _IntentChoiceCard(
@@ -343,10 +352,13 @@ class _BookingFormScreenState extends ConsumerState<BookingFormScreen> {
                 subtitle:
                     'Ajukan pemesanan unit dengan pilihan rencana pembayaran.',
                 selected: _intentType == IntentType.bookUnit,
-                onTap: () => setState(() {
-                  _intentType = IntentType.bookUnit;
-                  _submitError = null;
-                }),
+                onTap: () {
+                  AppHaptics.selection();
+                  setState(() {
+                    _intentType = IntentType.bookUnit;
+                    _submitError = null;
+                  });
+                },
               ),
               const SizedBox(height: AppSpacing.lg),
               if (_intentType == IntentType.surveyLocation) ...<Widget>[
@@ -426,7 +438,10 @@ class _BookingFormScreenState extends ConsumerState<BookingFormScreen> {
                         color: selected ? AppColors.white : AppColors.slate900,
                         fontWeight: FontWeight.w600,
                       ),
-                      onSelected: (_) => setState(() => _paymentPlan = plan),
+                      onSelected: (_) {
+                        AppHaptics.selection();
+                        setState(() => _paymentPlan = plan);
+                      },
                     );
                   }).toList(growable: false),
                 ),
@@ -482,10 +497,12 @@ class _BookingFormScreenState extends ConsumerState<BookingFormScreen> {
                 textAlign: TextAlign.center,
                 style: AppTypography.captionRegular,
               ),
+              const BottomPadding(),
             ],
           ),
         ),
       ],
+    ),
     );
   }
 }

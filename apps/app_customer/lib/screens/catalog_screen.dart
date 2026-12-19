@@ -9,7 +9,7 @@ import '../data/customer_repository.dart';
 import '../widgets/customer_scaffold.dart';
 import '../widgets/filter_bottom_sheet.dart';
 
-/// Layar Katalog Properti (`/katalog`) sesuai Figma `1:1600` & Tugas 2.2.
+/// Layar Katalog Properti (`/katalog`) dengan SliverAppBar & chip horizontal edge-to-edge.
 class CatalogScreen extends ConsumerStatefulWidget {
   const CatalogScreen({
     super.key,
@@ -27,26 +27,25 @@ class CatalogScreen extends ConsumerStatefulWidget {
 }
 
 class _CatalogScreenState extends ConsumerState<CatalogScreen> {
-  late final TextEditingController _searchController = TextEditingController(
-    text: widget.initialKeyword,
-  );
+  final TextEditingController _searchController = TextEditingController();
   Timer? _debounce;
 
-  late CatalogFilter _filter = CatalogFilter(
-    keyword: widget.initialKeyword,
-    categoryId: widget.initialCategoryId,
-    locationId: widget.initialLocationId,
-  );
-
+  late CatalogFilter _filter;
+  List<PropertySummary> _items = const <PropertySummary>[];
+  int _totalCount = 0;
   bool _isLoading = true;
   bool _isLoadingMore = false;
   Object? _error;
-  List<PropertySummary> _items = const <PropertySummary>[];
-  int _totalCount = 0;
 
   @override
   void initState() {
     super.initState();
+    _searchController.text = widget.initialKeyword;
+    _filter = CatalogFilter(
+      keyword: widget.initialKeyword,
+      categoryId: widget.initialCategoryId,
+      locationId: widget.initialLocationId,
+    );
     Future<void>.microtask(() => _runSearch(resetPagination: true));
   }
 
@@ -74,7 +73,6 @@ class _CatalogScreenState extends ConsumerState<CatalogScreen> {
   }
 
   void _onKeywordChanged(String value) {
-    setState(() {});
     _debounce?.cancel();
     _debounce = Timer(
       const Duration(milliseconds: CompanyConfig.searchDebounceMs),
@@ -91,7 +89,6 @@ class _CatalogScreenState extends ConsumerState<CatalogScreen> {
   Future<void> _runSearch({required bool resetPagination}) async {
     final CustomerRepository repository = ref.read(customerRepositoryProvider);
     final int nextOffset = resetPagination ? 0 : _items.length;
-    final CatalogFilter queryFilter = _filter.copyWith(offset: nextOffset);
 
     setState(() {
       if (resetPagination) {
@@ -103,8 +100,9 @@ class _CatalogScreenState extends ConsumerState<CatalogScreen> {
     });
 
     try {
-      final CatalogSearchResult result =
-          await repository.searchProperties(queryFilter);
+      final CatalogSearchResult result = await repository.searchProperties(
+        _filter.copyWith(offset: nextOffset),
+      );
       if (!mounted) return;
       setState(() {
         _items = resetPagination
@@ -126,6 +124,7 @@ class _CatalogScreenState extends ConsumerState<CatalogScreen> {
   }
 
   Future<void> _openFilterSheet(List<Location> locations) async {
+    AppHaptics.selection();
     final CatalogFilter? updated = await FilterBottomSheet.show(
       context,
       initialFilter: _filter,
@@ -137,6 +136,7 @@ class _CatalogScreenState extends ConsumerState<CatalogScreen> {
   }
 
   void _resetAllFilters() {
+    AppHaptics.light();
     _debounce?.cancel();
     _searchController.clear();
     setState(() {
@@ -150,10 +150,11 @@ class _CatalogScreenState extends ConsumerState<CatalogScreen> {
     final CustomerRepository repository = ref.watch(customerRepositoryProvider);
     final AsyncValue<CustomerBootstrapData> bootstrapAsync =
         ref.watch(customerBootstrapProvider);
-    final List<PropertyCategory> categories = bootstrapAsync.asData?.value.categories ??
-        (repository.isUsingLocalSeeder
-            ? SeedData.categories
-            : const <PropertyCategory>[]);
+    final List<PropertyCategory> categories =
+        bootstrapAsync.asData?.value.categories ??
+            (repository.isUsingLocalSeeder
+                ? SeedData.categories
+                : const <PropertyCategory>[]);
     final List<Location> locations = bootstrapAsync.asData?.value.locations ??
         (repository.isUsingLocalSeeder
             ? SeedData.locations
@@ -161,68 +162,86 @@ class _CatalogScreenState extends ConsumerState<CatalogScreen> {
 
     return CustomerScaffold(
       currentPath: '/katalog',
-      title: 'Katalog Properti',
+      showAppBar: false,
       body: RefreshIndicator(
-        onRefresh: () => _runSearch(resetPagination: true),
-        child: ListView(
-          padding: EdgeInsets.zero,
-          children: <Widget>[
-            _buildHeaderAndControls(categories, locations),
-            Padding(
-              padding: const EdgeInsets.all(AppSpacing.pagePadding),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: <Widget>[
-                  _buildActiveFilterSummary(locations),
-                  if (_isLoading)
-                    const AsyncStateView.loading(
-                      message: 'Mencari properti terbaik...',
-                    )
-                  else if (_error != null)
-                    AsyncStateView.error(
-                      onRetry: () => _runSearch(resetPagination: true),
-                    )
-                  else if (_items.isEmpty)
-                    AsyncStateView.empty(
-                      title: 'Tidak ada properti ditemukan',
-                      message:
-                          'Coba ubah kata kunci, kategori, daerah, atau rentang harga.',
-                      onRetry: _resetAllFilters,
-                    )
-                  else ...<Widget>[
-                    for (final PropertySummary item in _items) ...<Widget>[
-                      PropertyCard(
-                        property: item,
-                        imageUrl: repository.resolveImageUrl(
-                          item.primaryImagePath,
-                        ),
-                        onTap: () => context.push(
-                          '/properti/${Uri.encodeComponent(item.slug)}',
-                        ),
-                      ),
-                      const SizedBox(height: AppSpacing.lg),
-                    ],
-                    if (_items.length < _totalCount)
-                      OutlinedButton(
-                        onPressed: _isLoadingMore
-                            ? null
-                            : () => _runSearch(resetPagination: false),
-                        child: _isLoadingMore
-                            ? const SizedBox(
-                                width: 20,
-                                height: 20,
-                                child: CircularProgressIndicator(
-                                  strokeWidth: 2,
-                                ),
-                              )
-                            : const Text('Muat Lebih Banyak'),
-                      ),
-                  ],
-                ],
+        onRefresh: () {
+          AppHaptics.light();
+          return _runSearch(resetPagination: true);
+        },
+        child: Scrollbar(
+          child: CustomScrollView(
+            slivers: <Widget>[
+              const SliverAppBar(
+                floating: true,
+                snap: true,
+                automaticallyImplyLeading: false,
+                titleSpacing: AppSpacing.pagePadding,
+                title: Text('Katalog Properti'),
               ),
-            ),
-            const CustomerFooter(),
-          ],
+              SliverToBoxAdapter(
+                child: _buildHeaderAndControls(categories, locations),
+              ),
+              SliverPadding(
+                padding: const EdgeInsets.all(AppSpacing.pagePadding),
+                sliver: SliverToBoxAdapter(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: <Widget>[
+                      _buildActiveFilterSummary(locations),
+                      if (_isLoading)
+                        const AsyncStateView.loading(
+                          message: 'Mencari properti terbaik...',
+                        )
+                      else if (_error != null)
+                        AsyncStateView.error(
+                          onRetry: () => _runSearch(resetPagination: true),
+                        )
+                      else if (_items.isEmpty)
+                        AsyncStateView.empty(
+                          title: 'Tidak ada properti ditemukan',
+                          message:
+                              'Coba ubah kata kunci, kategori, daerah, atau rentang harga.',
+                          onRetry: _resetAllFilters,
+                        )
+                      else ...<Widget>[
+                        for (final PropertySummary item in _items) ...<Widget>[
+                          PropertyCard(
+                            property: item,
+                            imageUrl: repository.resolveImageUrl(
+                              item.primaryImagePath,
+                            ),
+                            onTap: () => context.push(
+                              '/properti/${Uri.encodeComponent(item.slug)}',
+                            ),
+                          ),
+                          const SizedBox(height: AppSpacing.lg),
+                        ],
+                        if (_items.length < _totalCount)
+                          OutlinedButton(
+                            onPressed: _isLoadingMore
+                                ? null
+                                : () {
+                                    AppHaptics.selection();
+                                    _runSearch(resetPagination: false);
+                                  },
+                            child: _isLoadingMore
+                                ? const SizedBox(
+                                    width: 20,
+                                    height: 20,
+                                    child: CircularProgressIndicator(
+                                      strokeWidth: 2,
+                                    ),
+                                  )
+                                : const Text('Muat Lebih Banyak'),
+                          ),
+                      ],
+                    ],
+                  ),
+                ),
+              ),
+              const SliverToBoxAdapter(child: BottomPadding()),
+            ],
+          ),
         ),
       ),
     );
@@ -235,56 +254,70 @@ class _CatalogScreenState extends ConsumerState<CatalogScreen> {
     final int sheetFilterCount = _filter.activeSheetFilterCount;
 
     return Container(
-      color: AppColors.white,
-      padding: const EdgeInsets.all(AppSpacing.pagePadding),
+      decoration: const BoxDecoration(
+        color: AppColors.white,
+        border: Border(bottom: BorderSide(color: AppColors.slate200)),
+      ),
+      padding: const EdgeInsets.symmetric(vertical: AppSpacing.pagePadding),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
-          const Text(
-            'Beranda / Katalog Properti',
-            style: AppTypography.captionRegular,
-          ),
-          const SizedBox(height: AppSpacing.xs),
-          const Text('Katalog Properti', style: AppTypography.h2),
-          const SizedBox(height: AppSpacing.xs),
-          Text(
-            '$_totalCount unit properti tersedia untuk disurvei maupun dipesan.',
-            style: AppTypography.bodyNormal,
-          ),
-          const SizedBox(height: AppSpacing.md),
-          TextField(
-            controller: _searchController,
-            textInputAction: TextInputAction.search,
-            onChanged: _onKeywordChanged,
-            onSubmitted: (String value) {
-              _debounce?.cancel();
-              setState(() => _filter = _filter.copyWith(keyword: value, offset: 0));
-              _runSearch(resetPagination: true);
-            },
-            decoration: InputDecoration(
-              hintText: 'Cari tipe, nama cluster, atau alamat...',
-              prefixIcon: const Icon(Icons.search, color: AppColors.slate500),
-              suffixIcon: _searchController.text.isNotEmpty
-                  ? IconButton(
-                      tooltip: 'Hapus Kata Kunci',
-                      icon: const Icon(Icons.close, size: 18),
-                      onPressed: () {
-                        _searchController.clear();
-                        _onKeywordChanged('');
-                      },
-                    )
-                  : null,
+          Padding(
+            padding: const EdgeInsets.symmetric(
+              horizontal: AppSpacing.pagePadding,
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: <Widget>[
+                Text(
+                  '$_totalCount unit properti tersedia untuk disurvei maupun dipesan.',
+                  style: AppTypography.numeric(AppTypography.bodyNormal),
+                ),
+                const SizedBox(height: AppSpacing.md),
+                TextField(
+                  controller: _searchController,
+                  textInputAction: TextInputAction.search,
+                  onChanged: _onKeywordChanged,
+                  onSubmitted: (String value) {
+                    _debounce?.cancel();
+                    setState(
+                      () => _filter = _filter.copyWith(keyword: value, offset: 0),
+                    );
+                    _runSearch(resetPagination: true);
+                  },
+                  decoration: InputDecoration(
+                    hintText: 'Cari tipe, nama cluster, atau alamat...',
+                    prefixIcon:
+                        const Icon(Icons.search, color: AppColors.slate500),
+                    suffixIcon: _searchController.text.isNotEmpty
+                        ? IconButton(
+                            tooltip: 'Hapus Kata Kunci',
+                            icon: const Icon(Icons.close, size: 18),
+                            onPressed: () {
+                              AppHaptics.selection();
+                              _searchController.clear();
+                              _onKeywordChanged('');
+                            },
+                          )
+                        : null,
+                  ),
+                ),
+              ],
             ),
           ),
           const SizedBox(height: AppSpacing.md),
           SingleChildScrollView(
             scrollDirection: Axis.horizontal,
+            padding: const EdgeInsets.symmetric(
+              horizontal: AppSpacing.pagePadding,
+            ),
             child: Row(
               children: <Widget>[
                 _CategoryFilterChip(
                   label: 'Semua',
                   selected: _filter.categoryId == null,
                   onTap: () {
+                    AppHaptics.selection();
                     setState(() {
                       _filter = _filter.copyWith(
                         clearCategory: true,
@@ -300,6 +333,7 @@ class _CatalogScreenState extends ConsumerState<CatalogScreen> {
                     label: cat.name,
                     selected: _filter.categoryId == cat.id,
                     onTap: () {
+                      AppHaptics.selection();
                       setState(() {
                         _filter = _filter.copyWith(
                           categoryId: cat.id,
@@ -314,52 +348,57 @@ class _CatalogScreenState extends ConsumerState<CatalogScreen> {
             ),
           ),
           const SizedBox(height: AppSpacing.md),
-          Row(
-            children: <Widget>[
-              Expanded(
-                child: OutlinedButton.icon(
-                  onPressed: () => _openFilterSheet(locations),
-                  icon: const Icon(Icons.tune, size: 18),
-                  label: Text(
-                    sheetFilterCount > 0
-                        ? 'Filter Daerah ($sheetFilterCount)'
-                        : 'Filter Daerah',
+          Padding(
+            padding: const EdgeInsets.symmetric(
+              horizontal: AppSpacing.pagePadding,
+            ),
+            child: Row(
+              children: <Widget>[
+                Expanded(
+                  child: OutlinedButton.icon(
+                    onPressed: () => _openFilterSheet(locations),
+                    icon: const Icon(Icons.tune, size: 18),
+                    label: Text(
+                      sheetFilterCount > 0
+                          ? 'Filter Daerah ($sheetFilterCount)'
+                          : 'Filter Daerah',
+                    ),
                   ),
                 ),
-              ),
-              const SizedBox(width: AppSpacing.md),
-              Expanded(
-                child: AppDropdown<String>(
-                  key: const Key('catalog_sort_dropdown'),
-                  value: _filter.sortBy,
-                  textStyle: AppTypography.bodyNormal.copyWith(
-                    color: AppColors.slate900,
-                    fontWeight: FontWeight.w500,
+                const SizedBox(width: AppSpacing.md),
+                Expanded(
+                  child: AppDropdown<String>(
+                    key: const Key('catalog_sort_dropdown'),
+                    value: _filter.sortBy,
+                    textStyle: AppTypography.bodyNormal.copyWith(
+                      color: AppColors.slate900,
+                      fontWeight: FontWeight.w500,
+                    ),
+                    items: const <AppDropdownItem<String>>[
+                      AppDropdownItem<String>(
+                        value: 'newest',
+                        label: 'Terbaru',
+                      ),
+                      AppDropdownItem<String>(
+                        value: 'price_asc',
+                        label: 'Harga Termurah',
+                      ),
+                      AppDropdownItem<String>(
+                        value: 'price_desc',
+                        label: 'Harga Termahal',
+                      ),
+                    ],
+                    onChanged: (String? value) {
+                      if (value == null) return;
+                      setState(() {
+                        _filter = _filter.copyWith(sortBy: value, offset: 0);
+                      });
+                      _runSearch(resetPagination: true);
+                    },
                   ),
-                  items: const <AppDropdownItem<String>>[
-                    AppDropdownItem<String>(
-                      value: 'newest',
-                      label: 'Terbaru',
-                    ),
-                    AppDropdownItem<String>(
-                      value: 'price_asc',
-                      label: 'Harga Termurah',
-                    ),
-                    AppDropdownItem<String>(
-                      value: 'price_desc',
-                      label: 'Harga Termahal',
-                    ),
-                  ],
-                  onChanged: (String? value) {
-                    if (value == null) return;
-                    setState(() {
-                      _filter = _filter.copyWith(sortBy: value, offset: 0);
-                    });
-                    _runSearch(resetPagination: true);
-                  },
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ],
       ),
@@ -377,6 +416,7 @@ class _CatalogScreenState extends ConsumerState<CatalogScreen> {
           Chip(
             label: Text(match.district),
             onDeleted: () {
+              AppHaptics.selection();
               setState(() {
                 _filter = _filter.copyWith(clearLocation: true, offset: 0);
               });
@@ -391,6 +431,7 @@ class _CatalogScreenState extends ConsumerState<CatalogScreen> {
         Chip(
           label: Text('Status: ${_filter.status!.label}'),
           onDeleted: () {
+            AppHaptics.selection();
             setState(() {
               _filter = _filter.copyWith(clearStatus: true, offset: 0);
             });
@@ -404,6 +445,7 @@ class _CatalogScreenState extends ConsumerState<CatalogScreen> {
         Chip(
           label: const Text('Filter Harga Aktif'),
           onDeleted: () {
+            AppHaptics.selection();
             setState(() {
               _filter = _filter.copyWith(
                 clearMinPrice: true,

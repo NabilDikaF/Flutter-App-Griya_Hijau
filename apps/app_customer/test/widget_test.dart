@@ -1,3 +1,7 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+
 import 'package:app_customer/core/env_config.dart';
 import 'package:app_customer/core/external_launcher.dart';
 import 'package:app_customer/data/customer_repository.dart';
@@ -8,10 +12,14 @@ import 'package:app_customer/screens/booking_success_screen.dart';
 import 'package:app_customer/screens/catalog_screen.dart';
 import 'package:app_customer/screens/check_booking_screen.dart';
 import 'package:app_customer/screens/property_detail_screen.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_map/flutter_map.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:photo_view/photo_view.dart';
+import 'package:photo_view/photo_view_gallery.dart';
 import 'package:shared/shared.dart';
 
 class _FailingViewCustomerRepository extends CustomerRepository {
@@ -212,6 +220,7 @@ void main() {
       300,
       scrollable: mainScrollable,
     );
+    expect(find.byType(FlutterMap), findsOneWidget);
     expect(find.text('Petunjuk Arah (Buka di Google Maps)'), findsOneWidget);
     expect(find.text('Booking / Jadwalkan Survei'), findsOneWidget);
     expect(find.byType(NavigationBar), findsNothing);
@@ -696,7 +705,7 @@ void main() {
     );
   });
 
-  test('Stage-4 EnvConfig requires explicit dart-define in release and guards hasMapsApiKey', () async {
+  test('Stage-4 EnvConfig requires explicit dart-define in release and defaults embedded map enabled', () async {
     final bool prevInit = EnvConfig.isSupabaseInitialized;
     final String? prevErr = EnvConfig.supabaseInitError;
     addTearDown(() {
@@ -709,7 +718,7 @@ void main() {
     expect(EnvConfig.hasSupabaseConfig, isFalse);
 
     EnvConfig.isSupabaseInitialized = true;
-    expect(EnvConfig.hasMapsApiKey, isFalse);
+    expect(EnvConfig.isEmbeddedMapEnabled, isTrue);
 
     expect(
       EnvConfig.missingRequiredKeys(url: '', anonKey: ''),
@@ -1265,7 +1274,10 @@ void main() {
         epsilon: 0.5,
       ),
     );
-    expect(find.byType(Scrollbar), findsNothing);
+    expect(
+      find.descendant(of: menuFinder, matching: find.byType(Scrollbar)),
+      findsNothing,
+    );
 
     await tester.tap(
       find.descendant(of: menuFinder, matching: find.text('Harga Termurah')),
@@ -1277,4 +1289,377 @@ void main() {
     );
     expect(tester.takeException(), isNull);
   });
+
+  group('Native Mobile UI Refactor (Phase 2 & 4)', () {
+    testWidgets('uses SliverAppBar and removes web breadcrumbs across Customer screens', (
+      WidgetTester tester,
+    ) async {
+      await tester.pumpWidget(
+        const ProviderScope(
+          key: ValueKey<String>('phase4_customer_home'),
+          child: CustomerApp(),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.byType(SliverAppBar), findsOneWidget);
+      expect(find.textContaining('Beranda /'), findsNothing);
+
+      await tester.tap(
+        find.descendant(
+          of: find.byType(NavigationBar),
+          matching: find.text('Katalog'),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.byType(SliverAppBar), findsOneWidget);
+      expect(find.textContaining('Beranda /'), findsNothing);
+
+      await tester.ensureVisible(find.byType(PropertyCard).first);
+      await tester.pumpAndSettle();
+      await tester.tap(find.byType(PropertyCard).first);
+      await tester.pumpAndSettle();
+      expect(find.byType(PropertyDetailScreen), findsOneWidget);
+      expect(find.byType(SliverAppBar), findsOneWidget);
+      expect(find.textContaining('Beranda /'), findsNothing);
+
+      await tester.pumpWidget(
+        KeyedSubtree(
+          key: const ValueKey<String>('phase4_check_booking'),
+          child: _wrapWithRouter(const CheckBookingScreen()),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Beranda /'), findsNothing);
+
+      await tester.pumpWidget(
+        KeyedSubtree(
+          key: const ValueKey<String>('phase4_about'),
+          child: _wrapWithRouter(const AboutScreen()),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Beranda /'), findsNothing);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('BookingSuccessScreen supports disableAnimations, copies code with SnackBar, and fits 360x640 & 412x915', (
+      WidgetTester tester,
+    ) async {
+      String? copiedText;
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(
+        SystemChannels.platform,
+        (MethodCall call) async {
+          if (call.method == 'Clipboard.setData') {
+            final Map<Object?, Object?>? args =
+                call.arguments as Map<Object?, Object?>?;
+            copiedText = args?['text'] as String?;
+          }
+          return null;
+        },
+      );
+      addTearDown(() {
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+            .setMockMethodCallHandler(SystemChannels.platform, null);
+        tester.binding.setSurfaceSize(null);
+      });
+
+      const BookingSuccessArgs sampleArgs = BookingSuccessArgs(
+        booking: Booking(
+          id: 99,
+          bookingCode: 'BKG-2026-0001',
+          propertyId: 1,
+          customerName: 'Sari Dewi',
+          customerWhatsapp: '6281234567890',
+          intentType: IntentType.surveyLocation,
+          funnelStatus: FunnelStatus.newLead,
+        ),
+        propertyTitle: 'Rumah Emerald Asri',
+        propertySlug: 'rumah-emerald-asri',
+      );
+
+      for (final Size size in const <Size>[Size(360, 640), Size(412, 915)]) {
+        await tester.binding.setSurfaceSize(size);
+
+        await tester.pumpWidget(
+          KeyedSubtree(
+            key: ValueKey<String>('phase4_check_booking_$size'),
+            child: _wrapWithRouter(const CheckBookingScreen()),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull);
+
+        await tester.pumpWidget(
+          MediaQuery(
+            key: ValueKey<String>('phase4_booking_success_$size'),
+            data: const MediaQueryData(disableAnimations: true),
+            child: _wrapWithRouter(const BookingSuccessScreen(args: sampleArgs)),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        final Finder copyBtn = find.byKey(
+          const Key('booking_success_copy_code_button'),
+        );
+        expect(copyBtn, findsOneWidget);
+        await tester.ensureVisible(copyBtn);
+        await tester.tap(copyBtn);
+        await tester.pumpAndSettle();
+
+        expect(copiedText, 'BKG-2026-0001');
+        expect(
+          find.text('Kode booking BKG-2026-0001 berhasil disalin.'),
+          findsOneWidget,
+        );
+        expect(tester.takeException(), isNull);
+      }
+    });
+
+    testWidgets('FilterBottomSheet adapts to keyboard insets, 24dp radius, 1.3x font scale, and landscape on 360x640 & 412x915', (
+      WidgetTester tester,
+    ) async {
+      addTearDown(() {
+        tester.view.resetViewInsets();
+        tester.view.resetDevicePixelRatio();
+        tester.platformDispatcher.clearTextScaleFactorTestValue();
+        tester.binding.setSurfaceSize(null);
+      });
+
+      Future<void> openAndVerify({
+        required Size size,
+        double textScale = 1.0,
+        double keyboardBottom = 0,
+        required String tag,
+      }) async {
+        await tester.binding.setSurfaceSize(size);
+        tester.view.devicePixelRatio = 1.0;
+        tester.view.viewInsets = FakeViewPadding.zero;
+        tester.platformDispatcher.textScaleFactorTestValue = textScale;
+
+        await tester.pumpWidget(
+          KeyedSubtree(
+            key: ValueKey<String>('filter_sheet_scope_$tag'),
+            child: _wrapWithRouter(const CatalogScreen()),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        final Finder filterBtn = find.textContaining('Filter Daerah').first;
+        await tester.ensureVisible(filterBtn);
+        await tester.pumpAndSettle();
+        await tester.tap(filterBtn);
+        await tester.pumpAndSettle();
+
+        if (keyboardBottom > 0) {
+          tester.view.viewInsets = FakeViewPadding(bottom: keyboardBottom);
+          await tester.pumpAndSettle();
+        }
+
+        expect(find.text('Filter Daerah & Unit'), findsOneWidget);
+        expect(find.text('Reset'), findsOneWidget);
+        expect(find.text('Terapkan Filter'), findsOneWidget);
+
+        final BottomSheet sheet =
+            tester.widget<BottomSheet>(find.byType(BottomSheet));
+        final RoundedRectangleBorder shape =
+            sheet.shape! as RoundedRectangleBorder;
+        expect(
+          shape.borderRadius,
+          const BorderRadius.vertical(
+            top: Radius.circular(AppSpacing.sheetRadius),
+          ),
+        );
+
+        final Finder searchField =
+            find.widgetWithText(TextField, 'Cari kecamatan atau kota...');
+        expect(searchField, findsOneWidget);
+        await tester.ensureVisible(searchField);
+        await tester.pumpAndSettle();
+
+        if (keyboardBottom > 0) {
+          expect(
+            tester.getRect(find.text('Terapkan Filter')).bottom,
+            lessThanOrEqualTo(size.height - keyboardBottom),
+          );
+          expect(
+            tester.getRect(searchField).bottom,
+            lessThanOrEqualTo(size.height - keyboardBottom),
+          );
+        }
+
+        await tester.tap(find.byTooltip('Tutup'));
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull);
+      }
+
+      await openAndVerify(
+        size: const Size(360, 640),
+        keyboardBottom: 260,
+        tag: '360_kb',
+      );
+      await openAndVerify(
+        size: const Size(412, 915),
+        keyboardBottom: 260,
+        tag: '412_kb',
+      );
+      await openAndVerify(
+        size: const Size(360, 640),
+        textScale: 1.3,
+        tag: '360_font13',
+      );
+      await openAndVerify(
+        size: const Size(640, 360),
+        tag: '640_landscape',
+      );
+    });
+
+    testWidgets('Fullscreen gallery disables swipe-down while zoomed in and dismisses when unzoomed', (
+      WidgetTester tester,
+    ) async {
+      await HttpOverrides.runZoned(
+        () async {
+          await tester.pumpWidget(
+            KeyedSubtree(
+              key: const ValueKey<String>('phase4_gallery_zoom'),
+              child: _wrapWithRouter(
+                PropertyDetailScreen(slug: SeedData.properties.first.slug),
+                repositoryOverride: const _MockGalleryCustomerRepository(),
+              ),
+            ),
+          );
+          await tester.pumpAndSettle();
+
+          final Finder zoomBtn = find.text('Perbesar');
+          expect(zoomBtn, findsOneWidget);
+          await tester.tap(zoomBtn);
+          await tester.pumpAndSettle();
+
+          expect(find.byType(PhotoViewGallery), findsOneWidget);
+          expect(find.text('Galeri (1/2)'), findsOneWidget);
+
+          final Finder galleryFinder = find.byType(PhotoViewGallery);
+          final Finder galleryGestureFinder = find
+              .ancestor(
+                of: galleryFinder,
+                matching: find.byType(GestureDetector),
+              )
+              .first;
+
+          final PhotoViewGallery galleryWidget =
+              tester.widget<PhotoViewGallery>(galleryFinder);
+          expect(galleryWidget.scaleStateChangedCallback, isNotNull);
+
+          // Simulate zoomed-in state: vertical drag dismiss must be disabled.
+          galleryWidget.scaleStateChangedCallback!(PhotoViewScaleState.zoomedIn);
+          await tester.pump();
+
+          final GestureDetector zoomedDetector =
+              tester.widget<GestureDetector>(galleryGestureFinder);
+          expect(zoomedDetector.onVerticalDragEnd, isNull);
+          expect(zoomedDetector.onVerticalDragUpdate, isNull);
+
+          await tester.fling(galleryFinder, const Offset(0, 260), 900);
+          await tester.pumpAndSettle();
+          expect(find.byType(PhotoViewGallery), findsOneWidget);
+
+          // Return to initial unzoomed state: swipe-down should dismiss gallery.
+          galleryWidget.scaleStateChangedCallback!(PhotoViewScaleState.initial);
+          await tester.pump();
+
+          final GestureDetector unzoomedDetector =
+              tester.widget<GestureDetector>(galleryGestureFinder);
+          expect(unzoomedDetector.onVerticalDragEnd, isNotNull);
+
+          await tester.fling(galleryFinder, const Offset(0, 260), 900);
+          await tester.pumpAndSettle();
+          expect(find.byType(PhotoViewGallery), findsNothing);
+
+          // Explicit close button also works cleanly.
+          await tester.tap(find.text('Perbesar'));
+          await tester.pumpAndSettle();
+          expect(find.byType(PhotoViewGallery), findsOneWidget);
+          await tester.tap(find.byTooltip('Tutup galeri'));
+          await tester.pumpAndSettle();
+          expect(find.byType(PhotoViewGallery), findsNothing);
+          expect(tester.takeException(), isNull);
+        },
+        createHttpClient: (_) => _MockPngHttpClient(),
+      );
+    });
+  });
+}
+
+class _MockGalleryCustomerRepository extends CustomerRepository {
+  const _MockGalleryCustomerRepository() : super(null);
+
+  @override
+  String? resolveImageUrl(String? imagePath) {
+    final String trimmed = (imagePath ?? '').trim();
+    if (trimmed.isEmpty) return null;
+    return 'https://example.com/$trimmed';
+  }
+}
+
+final List<int> _kTransparentPng = base64Decode(
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=',
+);
+
+class _MockPngHttpClient implements HttpClient {
+  @override
+  Future<HttpClientRequest> getUrl(Uri url) async => _MockPngHttpRequest();
+
+  @override
+  void close({bool force = false}) {}
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _MockPngHttpRequest implements HttpClientRequest {
+  @override
+  final HttpHeaders headers = _MockPngHttpHeaders();
+
+  @override
+  Future<HttpClientResponse> close() async => _MockPngHttpResponse();
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _MockPngHttpHeaders implements HttpHeaders {
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _MockPngHttpResponse extends Stream<List<int>>
+    implements HttpClientResponse {
+  @override
+  int get statusCode => HttpStatus.ok;
+
+  @override
+  int get contentLength => _kTransparentPng.length;
+
+  @override
+  HttpClientResponseCompressionState get compressionState =>
+      HttpClientResponseCompressionState.notCompressed;
+
+  @override
+  StreamSubscription<List<int>> listen(
+    void Function(List<int> event)? onData, {
+    Function? onError,
+    void Function()? onDone,
+    bool? cancelOnError,
+  }) {
+    return Stream<List<int>>.value(_kTransparentPng).listen(
+      onData,
+      onError: onError,
+      onDone: onDone,
+      cancelOnError: cancelOnError,
+    );
+  }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }

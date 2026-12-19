@@ -75,6 +75,7 @@ class _CheckBookingScreenState extends ConsumerState<CheckBookingScreen> {
 
   Future<void> _performLookup() async {
     if (!(_formKey.currentState?.validate() ?? false)) {
+      AppHaptics.heavy();
       setState(() => _errorMessage = null);
       return;
     }
@@ -83,6 +84,7 @@ class _CheckBookingScreenState extends ConsumerState<CheckBookingScreen> {
     final String wa = _whatsappController.text.trim();
 
     FocusScope.of(context).unfocus();
+    AppHaptics.light();
     setState(() {
       _isLoading = true;
       _errorMessage = null;
@@ -113,6 +115,7 @@ class _CheckBookingScreenState extends ConsumerState<CheckBookingScreen> {
   }
 
   Future<void> _copyBookingCode(String code) async {
+    AppHaptics.light();
     await Clipboard.setData(ClipboardData(text: code));
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
@@ -126,80 +129,86 @@ class _CheckBookingScreenState extends ConsumerState<CheckBookingScreen> {
 
     return CustomerScaffold(
       currentPath: '/cek-booking',
-      body: ListView(
-        padding: EdgeInsets.zero,
-        children: <Widget>[
-          _buildHero(),
-          Padding(
-            padding: const EdgeInsets.all(AppSpacing.pagePadding),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: <Widget>[
-                _buildLookupForm(repo.isUsingLocalSeeder),
-                const SizedBox(height: AppSpacing.lg),
-                if (_isLoading)
-                  const Padding(
-                    padding: EdgeInsets.symmetric(vertical: AppSpacing.xl),
-                    child: Center(child: CircularProgressIndicator()),
-                  )
-                else if (_errorMessage != null)
-                  _StatusNoticeCard(
-                    icon: Icons.error_outline,
-                    backgroundColor: AppColors.errorBg,
-                    borderColor: AppColors.errorText.withValues(alpha: 0.28),
-                    iconColor: AppColors.errorText,
-                    title: 'Tidak dapat memproses pencarian',
-                    message: _errorMessage!,
-                  )
-                else if (_hasSearched && _results.isEmpty)
-                  const _StatusNoticeCard(
-                    icon: Icons.search_off_outlined,
-                    backgroundColor: AppColors.white,
-                    borderColor: AppColors.slate200,
-                    iconColor: AppColors.slate500,
-                    title: 'Data booking tidak ditemukan',
-                    message:
-                        'Pastikan kombinasi kode booking dan nomor WhatsApp sesuai dengan data pengajuan Anda.',
-                  )
-                else if (_hasSearched)
-                  ..._results.expand((CustomerBookingLookupResult item) {
-                    final String whatsappMessage =
-                        'Halo admin ${CompanyConfig.brandName}, saya ingin menanyakan tindak lanjut booking dengan kode *${item.booking.bookingCode}* untuk unit *${item.propertyTitle}*.';
-                    return <Widget>[
-                      _BookingResultCard(
-                        item: item,
-                        onCopyCode: () =>
-                            _copyBookingCode(item.booking.bookingCode),
-                        onOpenProperty: item.propertySlug.isEmpty
-                            ? null
-                            : () => context.push(
-                                  '/properti/${Uri.encodeComponent(item.propertySlug)}',
-                                ),
-                        onOpenWhatsapp: () {
-                          ExternalLauncher.openWhatsapp(
-                            context,
-                            prefilledMessage: whatsappMessage,
-                          );
-                        },
-                      ),
-                      const SizedBox(height: AppSpacing.md),
-                    ];
-                  })
-                else
-                  const _StatusNoticeCard(
-                    icon: Icons.fact_check_outlined,
-                    backgroundColor: AppColors.emerald50,
-                    borderColor: AppColors.emerald200,
-                    iconColor: AppColors.emerald800,
-                    title: 'Cara mengecek status pengajuan',
-                    message:
-                        'Masukkan kode booking dan nomor WhatsApp yang Anda gunakan saat pengajuan.',
-                  ),
-              ],
+      body: Scrollbar(
+        child: ListView(
+          padding: EdgeInsets.zero,
+          children: <Widget>[
+            _buildHero(),
+            Padding(
+              padding: const EdgeInsets.all(AppSpacing.pagePadding),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: <Widget>[
+                  _buildLookupForm(repo.isUsingLocalSeeder),
+                  const SizedBox(height: AppSpacing.lg),
+                  if (_isLoading)
+                    const Padding(
+                      padding: EdgeInsets.symmetric(vertical: AppSpacing.xl),
+                      child: Center(child: CircularProgressIndicator()),
+                    )
+                  else if (_errorMessage != null)
+                    _StatusNoticeCard(
+                      icon: Icons.error_outline,
+                      backgroundColor: AppColors.errorBg,
+                      borderColor: AppColors.errorText.withValues(alpha: 0.28),
+                      iconColor: AppColors.errorText,
+                      title: 'Tidak dapat memproses pencarian',
+                      message: _errorMessage!,
+                    )
+                  else if (_hasSearched && _results.isEmpty)
+                    const _StatusNoticeCard(
+                      icon: Icons.search_off_outlined,
+                      backgroundColor: AppColors.white,
+                      borderColor: AppColors.slate200,
+                      iconColor: AppColors.slate500,
+                      title: 'Data booking tidak ditemukan',
+                      message:
+                          'Pastikan kombinasi kode booking dan nomor WhatsApp sesuai dengan data pengajuan Anda.',
+                    )
+                  else if (_hasSearched)
+                    ..._results.expand((CustomerBookingLookupResult item) {
+                      final String whatsappMessage =
+                          'Halo admin ${CompanyConfig.brandName}, saya ingin menanyakan tindak lanjut booking dengan kode *${item.booking.bookingCode}* untuk unit *${item.propertyTitle}*.';
+                      return <Widget>[
+                        _BookingResultCard(
+                          item: item,
+                          onCopyCode: () =>
+                              _copyBookingCode(item.booking.bookingCode),
+                          onOpenProperty: item.propertySlug.isEmpty
+                              ? null
+                              : () {
+                                  AppHaptics.selection();
+                                  context.push(
+                                    '/properti/${Uri.encodeComponent(item.propertySlug)}',
+                                  );
+                                },
+                          onOpenWhatsapp: () {
+                            AppHaptics.light();
+                            ExternalLauncher.openWhatsapp(
+                              context,
+                              prefilledMessage: whatsappMessage,
+                            );
+                          },
+                        ),
+                        const SizedBox(height: AppSpacing.md),
+                      ];
+                    })
+                  else
+                    const _StatusNoticeCard(
+                      icon: Icons.fact_check_outlined,
+                      backgroundColor: AppColors.emerald50,
+                      borderColor: AppColors.emerald200,
+                      iconColor: AppColors.emerald800,
+                      title: 'Cara mengecek status pengajuan',
+                      message:
+                          'Masukkan kode booking dan nomor WhatsApp yang Anda gunakan saat pengajuan.',
+                    ),
+                ],
+              ),
             ),
-          ),
-          const CustomerFooter(),
-        ],
+            const BottomPadding(),
+          ],
+        ),
       ),
     );
   }
@@ -211,18 +220,11 @@ class _CheckBookingScreenState extends ConsumerState<CheckBookingScreen> {
         AppSpacing.pagePadding,
         AppSpacing.lg,
         AppSpacing.pagePadding,
-        AppSpacing.xl,
+        AppSpacing.lg,
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
-          Text(
-            'Beranda / Cek Booking',
-            style: AppTypography.captionRegular.copyWith(
-              color: AppColors.slate500,
-            ),
-          ),
-          const SizedBox(height: AppSpacing.sm),
           Text(
             'Cek Status Booking',
             style: AppTypography.h2.copyWith(
@@ -231,11 +233,11 @@ class _CheckBookingScreenState extends ConsumerState<CheckBookingScreen> {
               color: AppColors.emerald800,
             ),
           ),
-          const SizedBox(height: AppSpacing.sm),
+          const SizedBox(height: AppSpacing.xs),
           Text(
             'Pantau progres pengajuan survei lokasi atau pemesanan unit Anda secara langsung.',
             style: AppTypography.bodyNormal.copyWith(
-              color: AppColors.slate500,
+              color: AppColors.slate600,
             ),
           ),
         ],
@@ -245,21 +247,24 @@ class _CheckBookingScreenState extends ConsumerState<CheckBookingScreen> {
 
   InputDecoration _lookupInputDecoration(String hintText) {
     final OutlineInputBorder border = OutlineInputBorder(
-      borderRadius: BorderRadius.circular(10),
+      borderRadius: BorderRadius.circular(AppSpacing.radiusMd),
       borderSide: const BorderSide(color: AppColors.slate200),
     );
     return InputDecoration(
       hintText: hintText,
       hintStyle: AppTypography.bodyNormal.copyWith(color: AppColors.slate500),
-      contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
+      contentPadding: const EdgeInsets.symmetric(
+        horizontal: AppSpacing.md,
+        vertical: AppSpacing.md,
+      ),
       border: border,
       enabledBorder: border,
       focusedBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(10),
+        borderRadius: BorderRadius.circular(AppSpacing.radiusMd),
         borderSide: const BorderSide(color: AppColors.emerald500, width: 1.5),
       ),
       errorBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(10),
+        borderRadius: BorderRadius.circular(AppSpacing.radiusMd),
         borderSide: const BorderSide(color: AppColors.errorText),
       ),
     );
@@ -277,7 +282,7 @@ class _CheckBookingScreenState extends ConsumerState<CheckBookingScreen> {
         side: const BorderSide(color: AppColors.slate200),
       ),
       child: Padding(
-        padding: const EdgeInsets.all(18),
+        padding: const EdgeInsets.all(AppSpacing.cardPadding),
         child: Form(
           key: _formKey,
           child: Column(
@@ -392,7 +397,7 @@ class _CheckBookingScreenState extends ConsumerState<CheckBookingScreen> {
                 style: ElevatedButton.styleFrom(
                   backgroundColor: AppColors.emerald500,
                   foregroundColor: AppColors.white,
-                  minimumSize: const Size(0, 46),
+                  minimumSize: const Size(0, AppSpacing.buttonHeight),
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(AppSpacing.radiusMd),
                   ),

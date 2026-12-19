@@ -56,9 +56,10 @@ class _AdminMasterDataScreenState extends ConsumerState<AdminMasterDataScreen> {
   }
 
   Future<void> _openCategoryDialog({PropertyCategory? existing}) async {
-    final bool? saved = await showDialog<bool>(
-      context: context,
-      builder: (_) => _CategoryFormDialog(
+    AppHaptics.selection();
+    final bool? saved = await showAppModalBottomSheet<bool>(
+      context,
+      builder: (_) => _CategoryFormSheet(
         existing: existing,
         repository: ref.read(adminRepositoryProvider),
       ),
@@ -69,6 +70,48 @@ class _AdminMasterDataScreenState extends ConsumerState<AdminMasterDataScreen> {
   }
 
   Future<void> _deleteCategory(PropertyCategory category) async {
+    AppHaptics.selection();
+    final bool? confirmed = await showAppModalBottomSheet<bool>(
+      context,
+      builder: (BuildContext sheetContext) => Padding(
+        padding: const EdgeInsets.fromLTRB(
+          AppSpacing.pagePadding,
+          AppSpacing.xs,
+          AppSpacing.pagePadding,
+          AppSpacing.xl,
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: <Widget>[
+            const Text('Hapus Kategori?', style: AppTypography.h2),
+            const SizedBox(height: AppSpacing.sm),
+            Text(
+              'Kategori "${category.name}" akan dihapus permanen jika belum digunakan properti.',
+              style: AppTypography.bodyNormal,
+            ),
+            const SizedBox(height: AppSpacing.lg),
+            ElevatedButton(
+              style: ElevatedButton.styleFrom(
+                backgroundColor: AppColors.errorText,
+              ),
+              onPressed: () {
+                AppHaptics.heavy();
+                Navigator.of(sheetContext).pop(true);
+              },
+              child: const Text('Hapus Kategori'),
+            ),
+            const SizedBox(height: AppSpacing.xs),
+            TextButton(
+              onPressed: () => Navigator.of(sheetContext).pop(false),
+              child: const Text('Batal'),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (confirmed != true) return;
+
     try {
       await ref.read(adminRepositoryProvider).deleteCategory(category.id);
       await _load();
@@ -82,9 +125,10 @@ class _AdminMasterDataScreenState extends ConsumerState<AdminMasterDataScreen> {
   }
 
   Future<void> _openLocationDialog({Location? existing}) async {
-    final bool? saved = await showDialog<bool>(
-      context: context,
-      builder: (_) => _LocationFormDialog(
+    AppHaptics.selection();
+    final bool? saved = await showAppModalBottomSheet<bool>(
+      context,
+      builder: (_) => _LocationFormSheet(
         existing: existing,
         repository: ref.read(adminRepositoryProvider),
       ),
@@ -95,6 +139,48 @@ class _AdminMasterDataScreenState extends ConsumerState<AdminMasterDataScreen> {
   }
 
   Future<void> _deleteLocation(Location location) async {
+    AppHaptics.selection();
+    final bool? confirmed = await showAppModalBottomSheet<bool>(
+      context,
+      builder: (BuildContext sheetContext) => Padding(
+        padding: const EdgeInsets.fromLTRB(
+          AppSpacing.pagePadding,
+          AppSpacing.xs,
+          AppSpacing.pagePadding,
+          AppSpacing.xl,
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: <Widget>[
+            const Text('Hapus Daerah?', style: AppTypography.h2),
+            const SizedBox(height: AppSpacing.sm),
+            Text(
+              'Daerah "${location.district}, ${location.city}" akan dihapus permanen.',
+              style: AppTypography.bodyNormal,
+            ),
+            const SizedBox(height: AppSpacing.lg),
+            ElevatedButton(
+              style: ElevatedButton.styleFrom(
+                backgroundColor: AppColors.errorText,
+              ),
+              onPressed: () {
+                AppHaptics.heavy();
+                Navigator.of(sheetContext).pop(true);
+              },
+              child: const Text('Hapus Daerah'),
+            ),
+            const SizedBox(height: AppSpacing.xs),
+            TextButton(
+              onPressed: () => Navigator.of(sheetContext).pop(false),
+              child: const Text('Batal'),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (confirmed != true) return;
+
     try {
       await ref.read(adminRepositoryProvider).deleteLocation(location.id);
       await _load();
@@ -156,98 +242,134 @@ class _AdminMasterDataScreenState extends ConsumerState<AdminMasterDataScreen> {
   }
 
   Widget _buildCategoriesTab() {
-    return ListView(
-      padding: const EdgeInsets.all(AppSpacing.pagePadding),
-      children: <Widget>[
-        ElevatedButton.icon(
-          key: const Key('master_add_category_btn'),
-          onPressed: () => _openCategoryDialog(),
-          icon: const Icon(Icons.add),
-          label: const Text('Tambah Kategori Properti'),
+    return Scrollbar(
+      child: ListView(
+        padding: EdgeInsets.fromLTRB(
+          AppSpacing.pagePadding,
+          AppSpacing.pagePadding,
+          AppSpacing.pagePadding,
+          BottomPadding.of(context, minimum: AppSpacing.xl),
         ),
-        const SizedBox(height: AppSpacing.md),
-        ..._categories.map(
-          (PropertyCategory cat) => Card(
-            margin: const EdgeInsets.only(bottom: AppSpacing.sm),
-            child: ListTile(
-              title: Text(cat.name, style: AppTypography.sectionLabel),
-              subtitle: Text(
-                '${cat.slug} • ${cat.isActive ? "Aktif" : "Nonaktif"}',
-                style: AppTypography.captionRegular,
-              ),
-              trailing: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: <Widget>[
-                  IconButton(
-                    tooltip: 'Ubah kategori',
-                    icon: const Icon(Icons.edit_outlined),
-                    onPressed: () => _openCategoryDialog(existing: cat),
-                  ),
-                  IconButton(
-                    tooltip: 'Hapus kategori',
-                    icon: const Icon(
-                      Icons.delete_outline,
-                      color: AppColors.errorText,
+        children: <Widget>[
+          ElevatedButton.icon(
+            key: const Key('master_add_category_btn'),
+            onPressed: () => _openCategoryDialog(),
+            icon: const Icon(Icons.add),
+            label: const Text('Tambah Kategori Properti'),
+          ),
+          const SizedBox(height: AppSpacing.md),
+          ..._categories.map(
+            (PropertyCategory cat) => Card(
+              margin: const EdgeInsets.only(bottom: AppSpacing.sm),
+              child: ListTile(
+                title: Text(cat.name, style: AppTypography.sectionLabel),
+                subtitle: Text(
+                  '${cat.slug} • ${cat.isActive ? "Aktif" : "Nonaktif"}',
+                  style: AppTypography.captionRegular,
+                ),
+                trailing: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: <Widget>[
+                    IconButton(
+                      constraints: const BoxConstraints(
+                        minWidth: AppSpacing.touchTarget,
+                        minHeight: AppSpacing.touchTarget,
+                      ),
+                      tooltip: 'Ubah kategori',
+                      icon: const Icon(Icons.edit_outlined),
+                      onPressed: () => _openCategoryDialog(existing: cat),
                     ),
-                    onPressed: () => _deleteCategory(cat),
-                  ),
-                ],
+                    IconButton(
+                      constraints: const BoxConstraints(
+                        minWidth: AppSpacing.touchTarget,
+                        minHeight: AppSpacing.touchTarget,
+                      ),
+                      tooltip: 'Hapus kategori',
+                      icon: const Icon(
+                        Icons.delete_outline,
+                        color: AppColors.errorText,
+                      ),
+                      onPressed: () => _deleteCategory(cat),
+                    ),
+                  ],
+                ),
               ),
             ),
           ),
-        ),
-      ],
+        ],
+      ),
     );
   }
 
   Widget _buildLocationsTab() {
-    return ListView(
-      padding: const EdgeInsets.all(AppSpacing.pagePadding),
-      children: <Widget>[
-        ElevatedButton.icon(
-          key: const Key('master_add_location_btn'),
-          onPressed: () => _openLocationDialog(),
-          icon: const Icon(Icons.add_location_alt_outlined),
-          label: const Text('Tambah Daerah / Kecamatan'),
+    return Scrollbar(
+      child: ListView(
+        padding: EdgeInsets.fromLTRB(
+          AppSpacing.pagePadding,
+          AppSpacing.pagePadding,
+          AppSpacing.pagePadding,
+          BottomPadding.of(context, minimum: AppSpacing.xl),
         ),
-        const SizedBox(height: AppSpacing.md),
-        ..._locations.map(
-          (Location loc) => Card(
-            margin: const EdgeInsets.only(bottom: AppSpacing.sm),
-            child: ListTile(
-              title: Text(loc.district, style: AppTypography.sectionLabel),
-              subtitle: Text(
-                '${loc.city} (${loc.slug})',
-                style: AppTypography.captionRegular,
-              ),
-              trailing: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: <Widget>[
-                  IconButton(
-                    tooltip: 'Ubah daerah',
-                    icon: const Icon(Icons.edit_outlined),
-                    onPressed: () => _openLocationDialog(existing: loc),
-                  ),
-                  IconButton(
-                    tooltip: 'Hapus daerah',
-                    icon: const Icon(
-                      Icons.delete_outline,
-                      color: AppColors.errorText,
+        children: <Widget>[
+          ElevatedButton.icon(
+            key: const Key('master_add_location_btn'),
+            onPressed: () => _openLocationDialog(),
+            icon: const Icon(Icons.add_location_alt_outlined),
+            label: const Text('Tambah Daerah / Kecamatan'),
+          ),
+          const SizedBox(height: AppSpacing.md),
+          ..._locations.map(
+            (Location loc) => Card(
+              margin: const EdgeInsets.only(bottom: AppSpacing.sm),
+              child: ListTile(
+                title: Text(loc.district, style: AppTypography.sectionLabel),
+                subtitle: Text(
+                  '${loc.city} (${loc.slug})',
+                  style: AppTypography.captionRegular,
+                ),
+                trailing: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: <Widget>[
+                    IconButton(
+                      constraints: const BoxConstraints(
+                        minWidth: AppSpacing.touchTarget,
+                        minHeight: AppSpacing.touchTarget,
+                      ),
+                      tooltip: 'Ubah daerah',
+                      icon: const Icon(Icons.edit_outlined),
+                      onPressed: () => _openLocationDialog(existing: loc),
                     ),
-                    onPressed: () => _deleteLocation(loc),
-                  ),
-                ],
+                    IconButton(
+                      constraints: const BoxConstraints(
+                        minWidth: AppSpacing.touchTarget,
+                        minHeight: AppSpacing.touchTarget,
+                      ),
+                      tooltip: 'Hapus daerah',
+                      icon: const Icon(
+                        Icons.delete_outline,
+                        color: AppColors.errorText,
+                      ),
+                      onPressed: () => _deleteLocation(loc),
+                    ),
+                  ],
+                ),
               ),
             ),
           ),
-        ),
-      ],
+        ],
+      ),
     );
   }
 
   Widget _buildProfileAndAccountTab(AdminSessionUser? user) {
-    return ListView(
-      padding: const EdgeInsets.all(AppSpacing.pagePadding),
+    return Scrollbar(
+      child: ListView(
+        padding: EdgeInsets.fromLTRB(
+          AppSpacing.pagePadding,
+          AppSpacing.pagePadding,
+          AppSpacing.pagePadding,
+          BottomPadding.of(context, minimum: AppSpacing.xl),
+        ),
       children: <Widget>[
         Card(
           child: Padding(
@@ -306,12 +428,13 @@ class _AdminMasterDataScreenState extends ConsumerState<AdminMasterDataScreen> {
           ),
         ),
       ],
+      ),
     );
   }
 }
 
-class _CategoryFormDialog extends StatefulWidget {
-  const _CategoryFormDialog({
+class _CategoryFormSheet extends StatefulWidget {
+  const _CategoryFormSheet({
     required this.existing,
     required this.repository,
   });
@@ -320,10 +443,10 @@ class _CategoryFormDialog extends StatefulWidget {
   final AdminRepository repository;
 
   @override
-  State<_CategoryFormDialog> createState() => _CategoryFormDialogState();
+  State<_CategoryFormSheet> createState() => _CategoryFormSheetState();
 }
 
-class _CategoryFormDialogState extends State<_CategoryFormDialog> {
+class _CategoryFormSheetState extends State<_CategoryFormSheet> {
   final GlobalKey<FormState> _formKey = GlobalKey<FormState>();
   late final TextEditingController _nameController = TextEditingController(
     text: widget.existing?.name ?? '',
@@ -380,78 +503,99 @@ class _CategoryFormDialogState extends State<_CategoryFormDialog> {
 
   @override
   Widget build(BuildContext context) {
-    return AlertDialog(
-      scrollable: true,
-      title: Text(
-        widget.existing == null ? 'Tambah Kategori' : 'Ubah Kategori',
+    return SingleChildScrollView(
+      padding: const EdgeInsets.fromLTRB(
+        AppSpacing.pagePadding,
+        AppSpacing.xs,
+        AppSpacing.pagePadding,
+        AppSpacing.xl,
       ),
-      content: SizedBox(
-        width: 340,
-        child: Form(
-          key: _formKey,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: <Widget>[
-              TextFormField(
-                key: const Key('master_category_name'),
-                controller: _nameController,
-                onChanged: (String val) {
-                  if (!_slugEdited) {
-                    _slugController.text = SlugHelper.slugify(val);
-                  }
-                },
-                decoration: const InputDecoration(
-                  labelText: 'Nama Kategori',
-                  hintText: 'Contoh: Tanah Kavling',
-                ),
-                validator: (String? v) => (v ?? '').trim().isEmpty
-                    ? 'Nama kategori wajib diisi'
-                    : null,
+      child: Form(
+        key: _formKey,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: <Widget>[
+            Text(
+              widget.existing == null ? 'Tambah Kategori' : 'Ubah Kategori',
+              style: AppTypography.h2,
+            ),
+            const SizedBox(height: AppSpacing.md),
+            TextFormField(
+              key: const Key('master_category_name'),
+              controller: _nameController,
+              onChanged: (String val) {
+                if (!_slugEdited) {
+                  _slugController.text = SlugHelper.slugify(val);
+                }
+              },
+              decoration: const InputDecoration(
+                labelText: 'Nama Kategori',
+                hintText: 'Contoh: Tanah Kavling',
               ),
-              const SizedBox(height: AppSpacing.md),
-              TextFormField(
-                controller: _slugController,
-                onChanged: (_) => _slugEdited = true,
-                decoration: const InputDecoration(
-                  labelText: 'Slug',
-                  hintText: 'tanah-kavling',
-                ),
-                validator: (String? v) => SlugHelper.validate(v),
+              validator: (String? v) =>
+                  (v ?? '').trim().isEmpty ? 'Nama kategori wajib diisi' : null,
+            ),
+            const SizedBox(height: AppSpacing.md),
+            TextFormField(
+              controller: _slugController,
+              onChanged: (_) => _slugEdited = true,
+              decoration: const InputDecoration(
+                labelText: 'Slug',
+                hintText: 'tanah-kavling',
               ),
-              const SizedBox(height: AppSpacing.sm),
-              SwitchListTile(
-                contentPadding: EdgeInsets.zero,
-                title: const Text('Aktif di Katalog'),
-                value: _isActive,
-                onChanged: (bool val) => setState(() => _isActive = val),
-              ),
-              if (_error != null)
-                Text(
+              validator: (String? v) => SlugHelper.validate(v),
+            ),
+            const SizedBox(height: AppSpacing.sm),
+            SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              title: const Text('Aktif di Katalog'),
+              value: _isActive,
+              onChanged: (bool val) {
+                AppHaptics.selection();
+                setState(() => _isActive = val);
+              },
+            ),
+            if (_error != null)
+              Padding(
+                padding: const EdgeInsets.only(bottom: AppSpacing.sm),
+                child: Text(
                   _error!,
                   style: AppTypography.caption.copyWith(color: AppColors.errorText),
                 ),
-            ],
-          ),
+              ),
+            const SizedBox(height: AppSpacing.md),
+            Row(
+              children: <Widget>[
+                Expanded(
+                  child: OutlinedButton(
+                    onPressed:
+                        _isSaving ? null : () => Navigator.of(context).pop(false),
+                    child: const Text('Batal'),
+                  ),
+                ),
+                const SizedBox(width: AppSpacing.md),
+                Expanded(
+                  child: ElevatedButton(
+                    key: const Key('master_category_save'),
+                    onPressed: _isSaving ? null : () {
+                      AppHaptics.medium();
+                      _submit();
+                    },
+                    child: Text(_isSaving ? 'Menyimpan...' : 'Simpan'),
+                  ),
+                ),
+              ],
+            ),
+          ],
         ),
       ),
-      actions: <Widget>[
-        TextButton(
-          onPressed: _isSaving ? null : () => Navigator.of(context).pop(false),
-          child: const Text('Batal'),
-        ),
-        ElevatedButton(
-          key: const Key('master_category_save'),
-          onPressed: _isSaving ? null : _submit,
-          child: Text(_isSaving ? 'Menyimpan...' : 'Simpan'),
-        ),
-      ],
     );
   }
 }
 
-class _LocationFormDialog extends StatefulWidget {
-  const _LocationFormDialog({
+class _LocationFormSheet extends StatefulWidget {
+  const _LocationFormSheet({
     required this.existing,
     required this.repository,
   });
@@ -460,10 +604,10 @@ class _LocationFormDialog extends StatefulWidget {
   final AdminRepository repository;
 
   @override
-  State<_LocationFormDialog> createState() => _LocationFormDialogState();
+  State<_LocationFormSheet> createState() => _LocationFormSheetState();
 }
 
-class _LocationFormDialogState extends State<_LocationFormDialog> {
+class _LocationFormSheetState extends State<_LocationFormSheet> {
   final GlobalKey<FormState> _formKey = GlobalKey<FormState>();
   late final TextEditingController _cityController = TextEditingController(
     text: widget.existing?.city ?? 'Bandung',
@@ -530,72 +674,90 @@ class _LocationFormDialogState extends State<_LocationFormDialog> {
 
   @override
   Widget build(BuildContext context) {
-    return AlertDialog(
-      scrollable: true,
-      title: Text(widget.existing == null ? 'Tambah Daerah' : 'Ubah Daerah'),
-      content: SizedBox(
-        width: 340,
-        child: Form(
-          key: _formKey,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: <Widget>[
-              TextFormField(
-                key: const Key('master_location_city'),
-                controller: _cityController,
-                onChanged: (_) => _syncSlug(),
-                decoration: const InputDecoration(
-                  labelText: 'Kota / Kabupaten',
-                  hintText: 'Bandung',
-                ),
-                validator: (String? v) =>
-                    (v ?? '').trim().isEmpty ? 'Kota wajib diisi' : null,
+    return SingleChildScrollView(
+      padding: const EdgeInsets.fromLTRB(
+        AppSpacing.pagePadding,
+        AppSpacing.xs,
+        AppSpacing.pagePadding,
+        AppSpacing.xl,
+      ),
+      child: Form(
+        key: _formKey,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: <Widget>[
+            Text(
+              widget.existing == null ? 'Tambah Daerah' : 'Ubah Daerah',
+              style: AppTypography.h2,
+            ),
+            const SizedBox(height: AppSpacing.md),
+            TextFormField(
+              key: const Key('master_location_city'),
+              controller: _cityController,
+              onChanged: (_) => _syncSlug(),
+              decoration: const InputDecoration(
+                labelText: 'Kota / Kabupaten',
+                hintText: 'Bandung',
               ),
-              const SizedBox(height: AppSpacing.md),
-              TextFormField(
-                key: const Key('master_location_district'),
-                controller: _districtController,
-                onChanged: (_) => _syncSlug(),
-                decoration: const InputDecoration(
-                  labelText: 'Kecamatan / Daerah',
-                  hintText: 'Kec. Cibiru',
-                ),
-                validator: (String? v) =>
-                    (v ?? '').trim().isEmpty ? 'Kecamatan wajib diisi' : null,
+              validator: (String? v) =>
+                  (v ?? '').trim().isEmpty ? 'Kota wajib diisi' : null,
+            ),
+            const SizedBox(height: AppSpacing.md),
+            TextFormField(
+              key: const Key('master_location_district'),
+              controller: _districtController,
+              onChanged: (_) => _syncSlug(),
+              decoration: const InputDecoration(
+                labelText: 'Kecamatan / Daerah',
+                hintText: 'Kec. Cibiru',
               ),
-              const SizedBox(height: AppSpacing.md),
-              TextFormField(
-                controller: _slugController,
-                onChanged: (_) => _slugEdited = true,
-                decoration: const InputDecoration(
-                  labelText: 'Slug',
-                  hintText: 'bandung-kec-cibiru',
-                ),
-                validator: (String? v) => SlugHelper.validate(v),
+              validator: (String? v) =>
+                  (v ?? '').trim().isEmpty ? 'Kecamatan wajib diisi' : null,
+            ),
+            const SizedBox(height: AppSpacing.md),
+            TextFormField(
+              controller: _slugController,
+              onChanged: (_) => _slugEdited = true,
+              decoration: const InputDecoration(
+                labelText: 'Slug',
+                hintText: 'bandung-kec-cibiru',
               ),
-              if (_error != null) ...<Widget>[
-                const SizedBox(height: AppSpacing.sm),
-                Text(
-                  _error!,
-                  style: AppTypography.caption.copyWith(color: AppColors.errorText),
+              validator: (String? v) => SlugHelper.validate(v),
+            ),
+            if (_error != null) ...<Widget>[
+              const SizedBox(height: AppSpacing.sm),
+              Text(
+                _error!,
+                style: AppTypography.caption.copyWith(color: AppColors.errorText),
+              ),
+            ],
+            const SizedBox(height: AppSpacing.lg),
+            Row(
+              children: <Widget>[
+                Expanded(
+                  child: OutlinedButton(
+                    onPressed:
+                        _isSaving ? null : () => Navigator.of(context).pop(false),
+                    child: const Text('Batal'),
+                  ),
+                ),
+                const SizedBox(width: AppSpacing.md),
+                Expanded(
+                  child: ElevatedButton(
+                    key: const Key('master_location_save'),
+                    onPressed: _isSaving ? null : () {
+                      AppHaptics.medium();
+                      _submit();
+                    },
+                    child: Text(_isSaving ? 'Menyimpan...' : 'Simpan'),
+                  ),
                 ),
               ],
-            ],
-          ),
+            ),
+          ],
         ),
       ),
-      actions: <Widget>[
-        TextButton(
-          onPressed: _isSaving ? null : () => Navigator.of(context).pop(false),
-          child: const Text('Batal'),
-        ),
-        ElevatedButton(
-          key: const Key('master_location_save'),
-          onPressed: _isSaving ? null : _submit,
-          child: Text(_isSaving ? 'Menyimpan...' : 'Simpan'),
-        ),
-      ],
     );
   }
 }

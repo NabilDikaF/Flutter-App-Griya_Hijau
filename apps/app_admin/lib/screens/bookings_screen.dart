@@ -132,73 +132,77 @@ class _AdminBookingsScreenState extends ConsumerState<AdminBookingsScreen> {
               AppSpacing.pagePadding,
               AppSpacing.sm,
             ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: <Widget>[
-                TextField(
-                  key: const Key('admin_bookings_search_input'),
-                  controller: _searchController,
-                  textInputAction: TextInputAction.search,
-                  onChanged: (String value) {
-                    setState(() => _keyword = value);
-                    _searchDebounce?.cancel();
-                    _searchDebounce = Timer(
-                      const Duration(milliseconds: 400),
-                      () => _load(reset: true),
-                    );
-                  },
-                  onSubmitted: (_) {
-                    _searchDebounce?.cancel();
-                    _load(reset: true);
-                  },
-                  decoration: InputDecoration(
-                    hintText: 'Cari nama pelanggan, kode booking, atau WA...',
-                    prefixIcon: const Icon(Icons.search),
-                    suffixIcon: _keyword.isNotEmpty
-                        ? IconButton(
-                            icon: const Icon(Icons.clear),
-                            onPressed: () {
-                              _searchDebounce?.cancel();
-                              _searchController.clear();
-                              setState(() => _keyword = '');
-                              _load(reset: true);
-                            },
-                          )
-                        : null,
-                  ),
-                ),
-                const SizedBox(height: AppSpacing.sm),
-                SingleChildScrollView(
-                  scrollDirection: Axis.horizontal,
-                  child: Row(
-                    children: <Widget>[
-                      FilterChip(
-                        label: const Text('Semua'),
-                        selected: _statusFilter == null,
-                        onSelected: (_) {
+            child: TextField(
+              key: const Key('admin_bookings_search_input'),
+              controller: _searchController,
+              textInputAction: TextInputAction.search,
+              onChanged: (String value) {
+                setState(() => _keyword = value);
+                _searchDebounce?.cancel();
+                _searchDebounce = Timer(
+                  const Duration(milliseconds: 400),
+                  () => _load(reset: true),
+                );
+              },
+              onSubmitted: (_) {
+                _searchDebounce?.cancel();
+                _load(reset: true);
+              },
+              decoration: InputDecoration(
+                hintText: 'Cari nama pelanggan, kode booking, atau WA...',
+                prefixIcon: const Icon(Icons.search),
+                suffixIcon: _keyword.isNotEmpty
+                    ? IconButton(
+                        tooltip: 'Hapus kata kunci',
+                        icon: const Icon(Icons.clear),
+                        onPressed: () {
+                          AppHaptics.selection();
                           _searchDebounce?.cancel();
-                          setState(() => _statusFilter = null);
+                          _searchController.clear();
+                          setState(() => _keyword = '');
                           _load(reset: true);
                         },
-                      ),
-                      const SizedBox(width: AppSpacing.xs),
-                      ...FunnelStatus.values.map((FunnelStatus status) {
-                        return Padding(
-                          padding: const EdgeInsets.only(right: AppSpacing.xs),
-                          child: FilterChip(
-                            label: Text(status.label),
-                            selected: _statusFilter == status,
-                            onSelected: (_) {
-                              _searchDebounce?.cancel();
-                              setState(() => _statusFilter = status);
-                              _load(reset: true);
-                            },
-                          ),
-                        );
-                      }),
-                    ],
-                  ),
+                      )
+                    : null,
+              ),
+            ),
+          ),
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            padding: const EdgeInsets.fromLTRB(
+              AppSpacing.pagePadding,
+              0,
+              AppSpacing.pagePadding,
+              AppSpacing.sm,
+            ),
+            child: Row(
+              children: <Widget>[
+                FilterChip(
+                  label: const Text('Semua'),
+                  selected: _statusFilter == null,
+                  onSelected: (_) {
+                    AppHaptics.selection();
+                    _searchDebounce?.cancel();
+                    setState(() => _statusFilter = null);
+                    _load(reset: true);
+                  },
                 ),
+                const SizedBox(width: AppSpacing.sm),
+                ...FunnelStatus.values.map((FunnelStatus status) {
+                  return Padding(
+                    padding: const EdgeInsets.only(right: AppSpacing.sm),
+                    child: FilterChip(
+                      label: Text(status.label),
+                      selected: _statusFilter == status,
+                      onSelected: (_) {
+                        AppHaptics.selection();
+                        _searchDebounce?.cancel();
+                        setState(() => _statusFilter = status);
+                        _load(reset: true);
+                      },
+                    ),
+                  );
+                }),
               ],
             ),
           ),
@@ -215,7 +219,10 @@ class _AdminBookingsScreenState extends ConsumerState<AdminBookingsScreen> {
                         onRetry: () => _load(reset: true),
                       )
                     : RefreshIndicator(
-                        onRefresh: () => _load(reset: true),
+                        onRefresh: () {
+                          AppHaptics.light();
+                          return _load(reset: true);
+                        },
                         child: _bookings.isEmpty
                             ? ListView(
                                 children: const <Widget>[
@@ -228,65 +235,79 @@ class _AdminBookingsScreenState extends ConsumerState<AdminBookingsScreen> {
                                   ),
                                 ],
                               )
-                            : ListView.separated(
-                                padding: const EdgeInsets.fromLTRB(
-                                  AppSpacing.pagePadding,
-                                  AppSpacing.sm,
-                                  AppSpacing.pagePadding,
-                                  AppSpacing.xl,
-                                ),
-                                itemCount: _bookings.length + (hasMore ? 1 : 0),
-                                separatorBuilder: (_, _) =>
-                                    const SizedBox(height: AppSpacing.md),
-                                itemBuilder: (BuildContext context, int index) {
-                                  if (index >= _bookings.length) {
-                                    return OutlinedButton(
-                                      key: const Key('admin_bookings_load_more'),
-                                      onPressed: _isLoadingMore
-                                          ? null
-                                          : () => _load(reset: false),
-                                      child: _isLoadingMore
-                                          ? const SizedBox(
-                                              width: 18,
-                                              height: 18,
-                                              child: CircularProgressIndicator(
-                                                strokeWidth: 2,
-                                              ),
-                                            )
-                                          : const Text('Muat Lebih Banyak'),
-                                    );
-                                  }
-                                  final BookingWithProperty item =
-                                      _bookings[index];
-                                  return _BookingLeadCard(
-                                    item: item,
-                                    onTap: () async {
-                                      await context.push(
-                                        '/bookings/${item.booking.id}',
+                            : Scrollbar(
+                                child: ListView.separated(
+                                  padding: EdgeInsets.fromLTRB(
+                                    AppSpacing.pagePadding,
+                                    AppSpacing.sm,
+                                    AppSpacing.pagePadding,
+                                    BottomPadding.of(context),
+                                  ),
+                                  itemCount: _bookings.length + (hasMore ? 1 : 0),
+                                  separatorBuilder: (_, _) =>
+                                      const SizedBox(height: AppSpacing.md),
+                                  itemBuilder:
+                                      (BuildContext context, int index) {
+                                    if (index >= _bookings.length) {
+                                      return OutlinedButton(
+                                        key: const Key(
+                                          'admin_bookings_load_more',
+                                        ),
+                                        onPressed: _isLoadingMore
+                                            ? null
+                                            : () {
+                                                AppHaptics.selection();
+                                                _load(reset: false);
+                                              },
+                                        child: _isLoadingMore
+                                            ? const SizedBox(
+                                                width: 18,
+                                                height: 18,
+                                                child:
+                                                    CircularProgressIndicator(
+                                                  strokeWidth: 2,
+                                                ),
+                                              )
+                                            : const Text('Muat Lebih Banyak'),
                                       );
-                                      await _load(reset: true);
-                                    },
-                                    onChatWhatsapp: () =>
-                                        ExternalLauncher.openWhatsappToNumber(
-                                      context,
-                                      whatsappNumber:
-                                          item.booking.customerWhatsapp,
-                                      prefilledMessage:
-                                          'Halo ${item.booking.customerName}, kami dari tim pemasaran ${CompanyConfig.brandName} menindaklanjuti pengajuan (${item.booking.bookingCode}) untuk unit ${item.propertyTitle}.',
-                                    ),
-                                    onScheduleSurvey: () async {
-                                      final BookingWithProperty? updated =
-                                          await showSurveyScheduleBottomSheet(
-                                        context,
-                                        item: item,
-                                        repository: repo,
-                                      );
-                                      if (updated != null) {
+                                    }
+                                    final BookingWithProperty item =
+                                        _bookings[index];
+                                    return _BookingLeadCard(
+                                      item: item,
+                                      onTap: () async {
+                                        AppHaptics.selection();
+                                        await context.push(
+                                          '/bookings/${item.booking.id}',
+                                        );
                                         await _load(reset: true);
-                                      }
-                                    },
-                                  );
-                                },
+                                      },
+                                      onChatWhatsapp: () {
+                                        AppHaptics.light();
+                                        ExternalLauncher.openWhatsappToNumber(
+                                          context,
+                                          whatsappNumber:
+                                              item.booking.customerWhatsapp,
+                                          prefilledMessage:
+                                              'Halo ${item.booking.customerName}, kami dari tim pemasaran ${CompanyConfig.brandName} menindaklanjuti pengajuan (${item.booking.bookingCode}) untuk unit ${item.propertyTitle}.',
+                                        );
+                                      },
+                                      onScheduleSurvey: () async {
+                                        AppHaptics.selection();
+                                        final BookingWithProperty? updated =
+                                            await showSurveyScheduleBottomSheet(
+                                          context,
+                                          item: item,
+                                          repository: repo,
+                                        );
+                                        if (updated != null) {
+                                          AppHaptics.medium();
+                                          await _load(reset: true);
+                                        }
+                                      },
+                                    );
+                                  },
+                                ),
                               ),
                       ),
           ),
@@ -315,12 +336,63 @@ class _BookingLeadCard extends StatelessWidget {
     final DateTime? surveyDate =
         b.confirmedSurveyDate ?? b.preferredSurveyDate;
 
-    return Card(
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(AppSpacing.radiusLg),
-        child: Padding(
-          padding: const EdgeInsets.all(AppSpacing.cardPadding),
+    return Dismissible(
+      key: ValueKey<String>('booking_card_${b.id}'),
+      background: Container(
+        decoration: BoxDecoration(
+          color: AppColors.emerald50,
+          borderRadius: BorderRadius.circular(AppSpacing.radiusLg),
+        ),
+        padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg),
+        alignment: Alignment.centerLeft,
+        child: const Row(
+          children: <Widget>[
+            Icon(Icons.chat_outlined, color: AppColors.emerald800),
+            SizedBox(width: AppSpacing.sm),
+            Text('Chat WA', style: AppTypography.sectionLabel),
+          ],
+        ),
+      ),
+      secondaryBackground: Container(
+        decoration: BoxDecoration(
+          color: AppColors.warningBg,
+          borderRadius: BorderRadius.circular(AppSpacing.radiusLg),
+        ),
+        padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg),
+        alignment: Alignment.centerRight,
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: <Widget>[
+            Text(
+              'Tetapkan survei',
+              style: AppTypography.sectionLabel.copyWith(
+                color: AppColors.warningText,
+              ),
+            ),
+            const SizedBox(width: AppSpacing.sm),
+            const Icon(
+              Icons.event_available_outlined,
+              color: AppColors.warningText,
+            ),
+          ],
+        ),
+      ),
+      confirmDismiss: (DismissDirection direction) async {
+        if (direction == DismissDirection.startToEnd) {
+          AppHaptics.medium();
+          onChatWhatsapp();
+        } else if (direction == DismissDirection.endToStart) {
+          AppHaptics.light();
+          onScheduleSurvey();
+        }
+        return false;
+      },
+      child: Card(
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(AppSpacing.radiusLg),
+          child: Padding(
+            padding: const EdgeInsets.all(AppSpacing.cardPadding),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: <Widget>[
@@ -391,15 +463,15 @@ class _BookingLeadCard extends StatelessWidget {
                       onPressed: onChatWhatsapp,
                       style: ElevatedButton.styleFrom(
                         padding: const EdgeInsets.symmetric(
-                          horizontal: 10,
-                          vertical: 10,
+                          horizontal: AppSpacing.md,
+                          vertical: AppSpacing.md,
                         ),
                       ),
                       child: const Row(
                         mainAxisAlignment: MainAxisAlignment.center,
                         children: <Widget>[
                           Icon(Icons.chat_outlined, size: 18),
-                          SizedBox(width: 6),
+                          SizedBox(width: AppSpacing.sm),
                           Flexible(
                             child: Text(
                               'Chat WA',
@@ -417,8 +489,8 @@ class _BookingLeadCard extends StatelessWidget {
                       onPressed: onScheduleSurvey,
                       style: OutlinedButton.styleFrom(
                         padding: const EdgeInsets.symmetric(
-                          horizontal: 10,
-                          vertical: 10,
+                          horizontal: AppSpacing.md,
+                          vertical: AppSpacing.md,
                         ),
                       ),
                       child: const Text(
@@ -434,6 +506,7 @@ class _BookingLeadCard extends StatelessWidget {
             ],
           ),
         ),
+      ),
       ),
     );
   }

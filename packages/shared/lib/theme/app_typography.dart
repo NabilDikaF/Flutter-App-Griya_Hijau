@@ -4,6 +4,12 @@ import 'app_colors.dart';
 /// Skala tipografi Design System Figma ("Inter").
 abstract final class AppTypography {
   static const String fontFamily = 'Inter';
+  static const List<FontFeature> tabularFigures = <FontFeature>[
+    FontFeature.tabularFigures(),
+  ];
+
+  static TextStyle numeric(TextStyle base) =>
+      base.copyWith(fontFeatures: tabularFigures);
 
   static const TextStyle h1 = TextStyle(
     fontSize: 40,

@@ -91,10 +91,13 @@ class _AdminDashboardScreenState extends ConsumerState<AdminDashboardScreen> {
   @override
   Widget build(BuildContext context) {
     final AdminDashboardBundle? bundle = _bundle;
+    final bool isBlockingState =
+        (_isLoading && bundle == null) || (_error != null && bundle == null);
 
     return AdminScaffold(
       currentPath: '/dashboard',
       title: 'Riset Pasar & Ringkasan',
+      showAppBar: isBlockingState,
       body: _isLoading && bundle == null
           ? const AsyncStateView.loading(
               message: 'Memuat analitik kunjungan dan pencarian...',
@@ -105,30 +108,53 @@ class _AdminDashboardScreenState extends ConsumerState<AdminDashboardScreen> {
                   onRetry: _load,
                 )
               : RefreshIndicator(
-                  onRefresh: _load,
-                  child: ListView(
-                    padding: const EdgeInsets.all(AppSpacing.pagePadding),
-                    children: <Widget>[
-                      _buildPeriodSelector(),
-                      const SizedBox(height: AppSpacing.md),
-                      if (bundle != null) ...<Widget>[
-                        _buildMetricsGrid(bundle),
-                        const SizedBox(height: AppSpacing.lg),
-                        _buildTopPropertiesCard(bundle),
-                        const SizedBox(height: AppSpacing.lg),
-                        _buildViewTrendCard(bundle),
-                        const SizedBox(height: AppSpacing.lg),
-                        _buildLocationStatsCard(bundle),
-                        const SizedBox(height: AppSpacing.lg),
-                        _buildCategoryInterestCard(bundle),
-                        const SizedBox(height: AppSpacing.lg),
-                        _buildKeywordStatsCard(bundle),
-                        const SizedBox(height: AppSpacing.lg),
-                        _buildUpcomingSurveysCard(bundle),
-                        const SizedBox(height: AppSpacing.lg),
-                        _buildRecentLeadsCard(bundle),
+                  onRefresh: () {
+                    AppHaptics.light();
+                    return _load();
+                  },
+                  child: Scrollbar(
+                    child: CustomScrollView(
+                      slivers: <Widget>[
+                        const SliverAppBar(
+                          floating: true,
+                          snap: true,
+                          automaticallyImplyLeading: false,
+                          titleSpacing: AppSpacing.pagePadding,
+                          title: Text('Riset Pasar & Ringkasan'),
+                          actions: <Widget>[AdminAccountAvatarButton()],
+                        ),
+                        SliverPadding(
+                          padding: const EdgeInsets.all(AppSpacing.pagePadding),
+                          sliver: SliverToBoxAdapter(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: <Widget>[
+                                _buildPeriodSelector(),
+                                const SizedBox(height: AppSpacing.md),
+                                if (bundle != null) ...<Widget>[
+                                  _buildMetricsGrid(bundle),
+                                  const SizedBox(height: AppSpacing.lg),
+                                  _buildTopPropertiesCard(bundle),
+                                  const SizedBox(height: AppSpacing.lg),
+                                  _buildViewTrendCard(bundle),
+                                  const SizedBox(height: AppSpacing.lg),
+                                  _buildLocationStatsCard(bundle),
+                                  const SizedBox(height: AppSpacing.lg),
+                                  _buildCategoryInterestCard(bundle),
+                                  const SizedBox(height: AppSpacing.lg),
+                                  _buildKeywordStatsCard(bundle),
+                                  const SizedBox(height: AppSpacing.lg),
+                                  _buildUpcomingSurveysCard(bundle),
+                                  const SizedBox(height: AppSpacing.lg),
+                                  _buildRecentLeadsCard(bundle),
+                                ],
+                                const BottomPadding(),
+                              ],
+                            ),
+                          ),
+                        ),
                       ],
-                    ],
+                    ),
                   ),
                 ),
     );
@@ -952,7 +978,10 @@ class _MetricCard extends StatelessWidget {
               ],
             ),
             const SizedBox(height: AppSpacing.sm),
-            Text(value, style: AppTypography.h2),
+            Text(
+              value,
+              style: AppTypography.numeric(AppTypography.h2),
+            ),
             const SizedBox(height: AppSpacing.xs),
             Text(subtitle, style: AppTypography.captionRegular),
           ],

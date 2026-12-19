@@ -10,16 +10,8 @@ Future<BookingWithProperty?> showSurveyScheduleBottomSheet(
   required BookingWithProperty item,
   required AdminRepository repository,
 }) {
-  return showModalBottomSheet<BookingWithProperty>(
-    context: context,
-    isScrollControlled: true,
-    useSafeArea: true,
-    backgroundColor: AppColors.white,
-    shape: const RoundedRectangleBorder(
-      borderRadius: BorderRadius.vertical(
-        top: Radius.circular(AppSpacing.radiusLg),
-      ),
-    ),
+  return showAppModalBottomSheet<BookingWithProperty>(
+    context,
     builder: (BuildContext sheetContext) => _SurveyScheduleSheet(
       item: item,
       repository: repository,
@@ -126,94 +118,80 @@ class _SurveyScheduleSheetState extends State<_SurveyScheduleSheet> {
 
   @override
   Widget build(BuildContext context) {
-    final EdgeInsets insets = MediaQuery.of(context).viewInsets;
-    return Padding(
-      padding: EdgeInsets.fromLTRB(
+    return SingleChildScrollView(
+      padding: const EdgeInsets.fromLTRB(
         AppSpacing.pagePadding,
-        AppSpacing.md,
+        0,
         AppSpacing.pagePadding,
-        insets.bottom + AppSpacing.lg,
+        AppSpacing.lg,
       ),
-      child: SingleChildScrollView(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: <Widget>[
-            Center(
-              child: Container(
-                width: 40,
-                height: 4,
-                decoration: BoxDecoration(
-                  color: AppColors.slate200,
-                  borderRadius: BorderRadius.circular(AppSpacing.radiusPill),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: <Widget>[
+          const Text('Tetapkan Jadwal Survei', style: AppTypography.h2),
+          const SizedBox(height: AppSpacing.xs),
+          Text(
+            '${widget.item.booking.customerName} • ${widget.item.propertyTitle}',
+            style: AppTypography.bodyNormal,
+          ),
+          const SizedBox(height: AppSpacing.lg),
+          Row(
+            children: <Widget>[
+              Expanded(
+                child: OutlinedButton.icon(
+                  onPressed: _isSaving ? null : _pickDate,
+                  icon: const Icon(Icons.calendar_today_outlined, size: 18),
+                  label: Text(AppFormatters.date(_selectedDateTime)),
                 ),
               ),
-            ),
-            const SizedBox(height: AppSpacing.md),
-            const Text('Tetapkan Jadwal Survei', style: AppTypography.h2),
-            const SizedBox(height: AppSpacing.xs),
-            Text(
-              '${widget.item.booking.customerName} • ${widget.item.propertyTitle}',
-              style: AppTypography.bodyNormal,
-            ),
-            const SizedBox(height: AppSpacing.lg),
-            Row(
-              children: <Widget>[
-                Expanded(
-                  child: OutlinedButton.icon(
-                    onPressed: _isSaving ? null : _pickDate,
-                    icon: const Icon(Icons.calendar_today_outlined, size: 18),
-                    label: Text(AppFormatters.date(_selectedDateTime)),
+              const SizedBox(width: AppSpacing.sm),
+              Expanded(
+                child: OutlinedButton.icon(
+                  onPressed: _isSaving ? null : _pickTime,
+                  icon: const Icon(Icons.access_time, size: 18),
+                  label: Text(
+                    '${_selectedDateTime.hour.toString().padLeft(2, '0')}:${_selectedDateTime.minute.toString().padLeft(2, '0')} WIB',
                   ),
                 ),
-                const SizedBox(width: AppSpacing.sm),
-                Expanded(
-                  child: OutlinedButton.icon(
-                    onPressed: _isSaving ? null : _pickTime,
-                    icon: const Icon(Icons.access_time, size: 18),
-                    label: Text(
-                      '${_selectedDateTime.hour.toString().padLeft(2, '0')}:${_selectedDateTime.minute.toString().padLeft(2, '0')} WIB',
-                    ),
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: AppSpacing.md),
-            TextField(
-              controller: _notesController,
-              maxLines: 3,
-              maxLength: AdminRepository.maxAdminNotesLength,
-              decoration: const InputDecoration(
-                labelText: 'Catatan Admin (Opsional)',
-                hintText: 'Contoh: Bertemu di kantor pemasaran 10 menit sebelumnya.',
-              ),
-            ),
-            if (_error != null) ...<Widget>[
-              const SizedBox(height: AppSpacing.sm),
-              Text(
-                _error!,
-                style: AppTypography.caption.copyWith(color: AppColors.errorText),
               ),
             ],
-            const SizedBox(height: AppSpacing.lg),
-            ElevatedButton.icon(
-              onPressed: _isSaving ? null : _save,
-              icon: _isSaving
-                  ? const SizedBox(
-                      width: 18,
-                      height: 18,
-                      child: CircularProgressIndicator(
-                        strokeWidth: 2,
-                        color: AppColors.white,
-                      ),
-                    )
-                  : const Icon(Icons.event_available),
-              label: Text(
-                _isSaving ? 'Menyimpan...' : 'Simpan & Tandai Jadwal Survei',
-              ),
+          ),
+          const SizedBox(height: AppSpacing.md),
+          TextField(
+            controller: _notesController,
+            maxLines: 3,
+            maxLength: AdminRepository.maxAdminNotesLength,
+            decoration: const InputDecoration(
+              labelText: 'Catatan Admin (Opsional)',
+              hintText: 'Contoh: Bertemu di kantor pemasaran 10 menit sebelumnya.',
+            ),
+          ),
+          if (_error != null) ...<Widget>[
+            const SizedBox(height: AppSpacing.sm),
+            Text(
+              _error!,
+              style: AppTypography.caption.copyWith(color: AppColors.errorText),
             ),
           ],
-        ),
+          const SizedBox(height: AppSpacing.lg),
+          ElevatedButton.icon(
+            onPressed: _isSaving ? null : _save,
+            icon: _isSaving
+                ? const SizedBox(
+                    width: 18,
+                    height: 18,
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2,
+                      color: AppColors.white,
+                    ),
+                  )
+                : const Icon(Icons.event_available),
+            label: Text(
+              _isSaving ? 'Menyimpan...' : 'Simpan & Tandai Jadwal Survei',
+            ),
+          ),
+        ],
       ),
     );
   }

@@ -163,10 +163,12 @@ class _AdminBookingDetailScreenState
       }
 
       if (!mounted) return;
+      AppHaptics.medium();
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Status booking berhasil diperbarui.')),
       );
     } catch (error) {
+      AppHaptics.heavy();
       if (mounted) {
         setState(() => _isSaving = false);
         ScaffoldMessenger.of(context).showSnackBar(
@@ -179,29 +181,51 @@ class _AdminBookingDetailScreenState
   Future<AvailabilityStatus?> _askClosedWonPropertyStatus(
     BookingWithProperty current,
   ) {
-    return showDialog<AvailabilityStatus?>(
-      context: context,
-      builder: (BuildContext dialogContext) => AlertDialog(
-        title: const Text('Closing Berhasil — Ubah Status Unit?'),
-        content: Text(
-          'Booking telah berstatus Closing. Perbarui status ketersediaan "${current.propertyTitle}" menjadi Dipesan atau Terjual?',
+    return showAppModalBottomSheet<AvailabilityStatus?>(
+      context,
+      builder: (BuildContext sheetContext) => Padding(
+        padding: const EdgeInsets.fromLTRB(
+          AppSpacing.pagePadding,
+          AppSpacing.xs,
+          AppSpacing.pagePadding,
+          AppSpacing.xl,
         ),
-        actions: <Widget>[
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(null),
-            child: const Text('Biarkan Tetap'),
-          ),
-          OutlinedButton(
-            onPressed: () =>
-                Navigator.of(dialogContext).pop(AvailabilityStatus.booked),
-            child: const Text('Tandai Dipesan'),
-          ),
-          ElevatedButton(
-            onPressed: () =>
-                Navigator.of(dialogContext).pop(AvailabilityStatus.sold),
-            child: const Text('Tandai Terjual'),
-          ),
-        ],
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: <Widget>[
+            const Text(
+              'Closing Berhasil — Ubah Status Unit?',
+              style: AppTypography.h2,
+            ),
+            const SizedBox(height: AppSpacing.sm),
+            Text(
+              'Booking telah berstatus Closing. Perbarui status ketersediaan "${current.propertyTitle}" menjadi Dipesan atau Terjual?',
+              style: AppTypography.bodyNormal,
+            ),
+            const SizedBox(height: AppSpacing.lg),
+            ElevatedButton(
+              onPressed: () {
+                AppHaptics.medium();
+                Navigator.of(sheetContext).pop(AvailabilityStatus.sold);
+              },
+              child: const Text('Tandai Terjual'),
+            ),
+            const SizedBox(height: AppSpacing.sm),
+            OutlinedButton(
+              onPressed: () {
+                AppHaptics.selection();
+                Navigator.of(sheetContext).pop(AvailabilityStatus.booked);
+              },
+              child: const Text('Tandai Dipesan'),
+            ),
+            const SizedBox(height: AppSpacing.xs),
+            TextButton(
+              onPressed: () => Navigator.of(sheetContext).pop(null),
+              child: const Text('Biarkan Tetap'),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -222,13 +246,20 @@ class _AdminBookingDetailScreenState
                   message: 'Data booking tidak ditemukan.',
                   onRetry: _load,
                 )
-              : ListView(
-                  padding: const EdgeInsets.all(AppSpacing.pagePadding),
-                  children: <Widget>[
-                    _buildSummaryCard(item),
-                    const SizedBox(height: AppSpacing.lg),
-                    _buildCrmFormCard(item),
-                  ],
+              : Scrollbar(
+                  child: ListView(
+                    padding: EdgeInsets.fromLTRB(
+                      AppSpacing.pagePadding,
+                      AppSpacing.pagePadding,
+                      AppSpacing.pagePadding,
+                      BottomPadding.of(context, minimum: AppSpacing.xl),
+                    ),
+                    children: <Widget>[
+                      _buildSummaryCard(item),
+                      const SizedBox(height: AppSpacing.lg),
+                      _buildCrmFormCard(item),
+                    ],
+                  ),
                 ),
     );
   }
@@ -244,7 +275,10 @@ class _AdminBookingDetailScreenState
             Row(
               children: <Widget>[
                 Expanded(
-                  child: Text(b.bookingCode, style: AppTypography.caption),
+                  child: Text(
+                    b.bookingCode,
+                    style: AppTypography.numeric(AppTypography.caption),
+                  ),
                 ),
                 FunnelStatusBadge(status: b.funnelStatus),
               ],
@@ -254,16 +288,19 @@ class _AdminBookingDetailScreenState
             const SizedBox(height: AppSpacing.xs),
             Text(
               'WA: ${b.customerWhatsapp}',
-              style: AppTypography.bodyMedium15,
+              style: AppTypography.numeric(AppTypography.bodyMedium15),
             ),
             const SizedBox(height: AppSpacing.md),
             ElevatedButton.icon(
-              onPressed: () => ExternalLauncher.openWhatsappToNumber(
-                context,
-                whatsappNumber: b.customerWhatsapp,
-                prefilledMessage:
-                    'Halo ${b.customerName}, kami dari ${CompanyConfig.brandName} menindaklanjuti pengajuan ${b.bookingCode} untuk ${item.propertyTitle}.',
-              ),
+              onPressed: () {
+                AppHaptics.selection();
+                ExternalLauncher.openWhatsappToNumber(
+                  context,
+                  whatsappNumber: b.customerWhatsapp,
+                  prefilledMessage:
+                      'Halo ${b.customerName}, kami dari ${CompanyConfig.brandName} menindaklanjuti pengajuan ${b.bookingCode} untuk ${item.propertyTitle}.',
+                );
+              },
               icon: const Icon(Icons.chat_outlined),
               label: const Text('Hubungi Pelanggan via WhatsApp'),
             ),
@@ -319,7 +356,10 @@ class _AdminBookingDetailScreenState
                 return ChoiceChip(
                   label: Text(status.label),
                   selected: _selectedStatus == status,
-                  onSelected: (_) => setState(() => _selectedStatus = status),
+                  onSelected: (_) {
+                    AppHaptics.selection();
+                    setState(() => _selectedStatus = status);
+                  },
                 );
               }).toList(growable: false),
             ),

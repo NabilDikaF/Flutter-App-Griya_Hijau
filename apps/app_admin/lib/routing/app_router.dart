@@ -1,5 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../data/admin_repository.dart';
 import '../screens/booking_detail_screen.dart';
@@ -51,7 +52,7 @@ final Provider<GoRouter> adminRouterProvider = Provider<GoRouter>((Ref ref) {
       ),
       GoRoute(
         path: '/properties/new',
-        pageBuilder: (_, GoRouterState state) => NoTransitionPage<void>(
+        pageBuilder: (_, GoRouterState state) => MaterialPage<void>(
           key: state.pageKey,
           child: const AdminPropertyFormScreen(),
         ),
@@ -60,7 +61,7 @@ final Provider<GoRouter> adminRouterProvider = Provider<GoRouter>((Ref ref) {
         path: '/properties/:id/edit',
         pageBuilder: (_, GoRouterState state) {
           final int? id = int.tryParse(state.pathParameters['id'] ?? '');
-          return NoTransitionPage<void>(
+          return MaterialPage<void>(
             key: state.pageKey,
             child: AdminPropertyFormScreen(propertyId: id),
           );
@@ -77,7 +78,7 @@ final Provider<GoRouter> adminRouterProvider = Provider<GoRouter>((Ref ref) {
         path: '/bookings/:id',
         pageBuilder: (_, GoRouterState state) {
           final int id = int.tryParse(state.pathParameters['id'] ?? '') ?? 0;
-          return NoTransitionPage<void>(
+          return MaterialPage<void>(
             key: state.pageKey,
             child: AdminBookingDetailScreen(bookingId: id),
           );

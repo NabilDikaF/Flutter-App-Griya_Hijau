@@ -4,6 +4,7 @@ import '../models/property.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_spacing.dart';
 import '../theme/app_typography.dart';
+import '../utils/app_haptics.dart';
 import '../utils/formatters.dart';
 import 'property_badges.dart';
 
@@ -25,16 +26,22 @@ class PropertyCard extends StatelessWidget {
     return Card(
       clipBehavior: Clip.antiAlias,
       child: InkWell(
-        onTap: onTap,
+        onTap: () {
+          AppHaptics.selection();
+          onTap();
+        },
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: <Widget>[
-            SizedBox(
-              height: 196,
+            AspectRatio(
+              aspectRatio: 16 / 10,
               child: Stack(
                 fit: StackFit.expand,
                 children: <Widget>[
-                  _PropertyThumbnail(imageUrl: imageUrl),
+                  Hero(
+                    tag: 'property_hero_${property.id}',
+                    child: _PropertyThumbnail(imageUrl: imageUrl),
+                  ),
                   Positioned(
                     top: AppSpacing.md,
                     left: AppSpacing.md,
@@ -58,9 +65,11 @@ class PropertyCard extends StatelessWidget {
                 children: <Widget>[
                   Text(
                     AppFormatters.rupiah(property.price),
-                    style: AppTypography.h3.copyWith(
-                      color: AppColors.emerald600,
-                      fontSize: 18,
+                    style: AppTypography.numeric(
+                      AppTypography.h3.copyWith(
+                        color: AppColors.emerald600,
+                        fontSize: 18,
+                      ),
                     ),
                   ),
                   const SizedBox(height: AppSpacing.xs),

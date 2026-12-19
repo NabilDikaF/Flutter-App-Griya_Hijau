@@ -7,7 +7,7 @@ import '../core/external_launcher.dart';
 import '../data/customer_repository.dart';
 import '../widgets/customer_scaffold.dart';
 
-/// Layar Beranda (`/`) sesuai Figma `Beranda - Mobile` & Tugas 2.1.
+/// Layar Beranda (`/`) menggunakan SliverAppBar floating & hierarki konten mobile native.
 class HomeScreen extends ConsumerStatefulWidget {
   const HomeScreen({super.key});
 
@@ -27,6 +27,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
   }
 
   void _submitSearch() {
+    AppHaptics.light();
     final Map<String, String> query = <String, String>{};
     final String trimmed = _keywordController.text.trim();
     if (trimmed.isNotEmpty) {
@@ -38,7 +39,10 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     if (_selectedLocationId != null) {
       query['locationId'] = _selectedLocationId.toString();
     }
-    context.go(Uri(path: '/katalog', queryParameters: query.isEmpty ? null : query).toString());
+    context.go(
+      Uri(path: '/katalog', queryParameters: query.isEmpty ? null : query)
+          .toString(),
+    );
   }
 
   @override
@@ -49,81 +53,101 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
 
     return CustomerScaffold(
       currentPath: '/',
+      showAppBar: false,
       body: RefreshIndicator(
-        onRefresh: () => ref.refresh(customerBootstrapProvider.future),
-        child: ListView(
-          padding: EdgeInsets.zero,
-          children: <Widget>[
-            _buildHeroAndSearch(
-              bootstrapAsync.asData?.value,
-              useLocalFallback: repository.isUsingLocalSeeder,
-            ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(
-                AppSpacing.pagePadding,
-                AppSpacing.xl,
-                AppSpacing.pagePadding,
-                AppSpacing.xl,
+        onRefresh: () {
+          AppHaptics.light();
+          return ref.refresh(customerBootstrapProvider.future);
+        },
+        child: Scrollbar(
+          child: CustomScrollView(
+            slivers: <Widget>[
+              const SliverAppBar(
+                floating: true,
+                snap: true,
+                automaticallyImplyLeading: false,
+                titleSpacing: AppSpacing.pagePadding,
+                title: CustomerBrandTitle(),
               ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: <Widget>[
-                  const Text('Proyek Unggulan', style: AppTypography.h2),
-                  const SizedBox(height: AppSpacing.xs),
-                  const Text(
-                    'Pilih unit rumah atau ruko yang sesuai dengan kebutuhan keluarga maupun usaha Anda.',
-                    style: AppTypography.bodyNormal,
-                  ),
-                  const SizedBox(height: AppSpacing.lg),
-                  bootstrapAsync.when(
-                    loading: () => const AsyncStateView.loading(),
-                    error: (Object error, StackTrace stackTrace) =>
-                        AsyncStateView.error(
-                      onRetry: () => ref.invalidate(customerBootstrapProvider),
-                    ),
-                    data: (CustomerBootstrapData data) {
-                      if (data.featuredProperties.isEmpty) {
-                        return AsyncStateView.empty(
-                          title: 'Belum ada properti unggulan',
-                          message:
-                              'Unit properti terpublikasi akan tampil di sini.',
+              SliverToBoxAdapter(
+                child: _buildHeroAndSearch(
+                  bootstrapAsync.asData?.value,
+                  useLocalFallback: repository.isUsingLocalSeeder,
+                ),
+              ),
+              SliverPadding(
+                padding: const EdgeInsets.fromLTRB(
+                  AppSpacing.pagePadding,
+                  AppSpacing.xl,
+                  AppSpacing.pagePadding,
+                  AppSpacing.xl,
+                ),
+                sliver: SliverToBoxAdapter(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: <Widget>[
+                      const Text('Proyek Unggulan', style: AppTypography.h2),
+                      const SizedBox(height: AppSpacing.xs),
+                      const Text(
+                        'Pilih unit rumah atau ruko yang sesuai dengan kebutuhan keluarga maupun usaha Anda.',
+                        style: AppTypography.bodyNormal,
+                      ),
+                      const SizedBox(height: AppSpacing.lg),
+                      bootstrapAsync.when(
+                        loading: () => const AsyncStateView.loading(),
+                        error: (Object error, StackTrace stackTrace) =>
+                            AsyncStateView.error(
                           onRetry: () =>
                               ref.invalidate(customerBootstrapProvider),
-                        );
-                      }
+                        ),
+                        data: (CustomerBootstrapData data) {
+                          if (data.featuredProperties.isEmpty) {
+                            return AsyncStateView.empty(
+                              title: 'Belum ada properti unggulan',
+                              message:
+                                  'Unit properti terpublikasi akan tampil di sini.',
+                              onRetry: () =>
+                                  ref.invalidate(customerBootstrapProvider),
+                            );
+                          }
 
-                      return Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: <Widget>[
-                          for (final PropertySummary item
-                              in data.featuredProperties) ...<Widget>[
-                            PropertyCard(
-                              property: item,
-                              imageUrl: repository.resolveImageUrl(
-                                item.primaryImagePath,
+                          return Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: <Widget>[
+                              for (final PropertySummary item
+                                  in data.featuredProperties) ...<Widget>[
+                                PropertyCard(
+                                  property: item,
+                                  imageUrl: repository.resolveImageUrl(
+                                    item.primaryImagePath,
+                                  ),
+                                  onTap: () => context.push(
+                                    '/properti/${Uri.encodeComponent(item.slug)}',
+                                  ),
+                                ),
+                                const SizedBox(height: AppSpacing.lg),
+                              ],
+                              OutlinedButton.icon(
+                                onPressed: () {
+                                  AppHaptics.selection();
+                                  context.go('/katalog');
+                                },
+                                icon: const Icon(Icons.arrow_forward, size: 18),
+                                label: const Text('Lihat Semua Properti'),
                               ),
-                              onTap: () => context.push(
-                                '/properti/${Uri.encodeComponent(item.slug)}',
-                              ),
-                            ),
-                            const SizedBox(height: AppSpacing.lg),
-                          ],
-                          OutlinedButton.icon(
-                            onPressed: () => context.go('/katalog'),
-                            icon: const Icon(Icons.arrow_forward, size: 18),
-                            label: const Text('Lihat Semua Properti'),
-                          ),
-                        ],
-                      );
-                    },
+                            ],
+                          );
+                        },
+                      ),
+                    ],
                   ),
-                ],
+                ),
               ),
-            ),
-            const _CompanyHighlightsSection(),
-            const _MarketingOfficeCardSection(),
-            const CustomerFooter(),
-          ],
+              const SliverToBoxAdapter(child: _CompanyHighlightsSection()),
+              const SliverToBoxAdapter(child: _MarketingOfficeCardSection()),
+              const SliverToBoxAdapter(child: BottomPadding()),
+            ],
+          ),
         ),
       ),
     );
@@ -150,41 +174,18 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
       ),
       padding: const EdgeInsets.fromLTRB(
         AppSpacing.pagePadding,
-        AppSpacing.xl,
+        AppSpacing.lg,
         AppSpacing.pagePadding,
         AppSpacing.xl,
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
-          Align(
-            alignment: Alignment.centerLeft,
-            child: Container(
-              padding: const EdgeInsets.symmetric(
-                horizontal: AppSpacing.md,
-                vertical: AppSpacing.xs,
-              ),
-              decoration: BoxDecoration(
-                color: AppColors.emerald500.withValues(alpha: 0.2),
-                borderRadius: BorderRadius.circular(AppSpacing.radiusPill),
-                border: Border.all(
-                  color: AppColors.emerald200.withValues(alpha: 0.5),
-                ),
-              ),
-              child: Text(
-                'Developer Properti Terpercaya',
-                style: AppTypography.caption.copyWith(
-                  color: AppColors.emerald100,
-                ),
-              ),
-            ),
-          ),
-          const SizedBox(height: AppSpacing.md),
           Text(
             'Temukan rumah dan ruko impian Anda',
             style: AppTypography.h2.copyWith(
               color: AppColors.white,
-              fontSize: 28,
+              fontSize: 26,
             ),
           ),
           const SizedBox(height: AppSpacing.sm),
@@ -194,7 +195,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
               color: AppColors.emerald100,
             ),
           ),
-          const SizedBox(height: AppSpacing.xl),
+          const SizedBox(height: AppSpacing.lg),
           Card(
             child: Padding(
               padding: const EdgeInsets.all(AppSpacing.cardPadding),
@@ -212,7 +213,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                   ),
                   const SizedBox(height: AppSpacing.md),
                   const Text('Kategori', style: AppTypography.inputLabel),
-                  const SizedBox(height: AppSpacing.xs),
+                  const SizedBox(height: AppSpacing.sm),
                   Wrap(
                     spacing: AppSpacing.sm,
                     runSpacing: AppSpacing.xs,
@@ -220,15 +221,19 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                       _CategoryChoiceChip(
                         label: 'Semua',
                         selected: _selectedCategoryId == null,
-                        onSelected: () =>
-                            setState(() => _selectedCategoryId = null),
+                        onSelected: () {
+                          AppHaptics.selection();
+                          setState(() => _selectedCategoryId = null);
+                        },
                       ),
                       for (final PropertyCategory cat in categories)
                         _CategoryChoiceChip(
                           label: cat.name,
                           selected: _selectedCategoryId == cat.id,
-                          onSelected: () =>
-                              setState(() => _selectedCategoryId = cat.id),
+                          onSelected: () {
+                            AppHaptics.selection();
+                            setState(() => _selectedCategoryId = cat.id);
+                          },
                         ),
                     ],
                   ),
@@ -350,9 +355,11 @@ class _CompanyHighlightsSection extends StatelessWidget {
                   children: <Widget>[
                     Text(
                       stat.value,
-                      style: AppTypography.h2.copyWith(
-                        color: AppColors.emerald800,
-                        fontSize: 22,
+                      style: AppTypography.numeric(
+                        AppTypography.h2.copyWith(
+                          color: AppColors.emerald800,
+                          fontSize: 22,
+                        ),
                       ),
                     ),
                     const SizedBox(height: AppSpacing.xs),
@@ -406,17 +413,23 @@ class _MarketingOfficeCardSection extends StatelessWidget {
               ),
               const SizedBox(height: AppSpacing.lg),
               ElevatedButton.icon(
-                onPressed: () => ExternalLauncher.openWhatsapp(
-                  context,
-                  prefilledMessage:
-                      'Halo tim pemasaran ${CompanyConfig.brandName}, saya ingin berkonsultasi mengenai unit properti.',
-                ),
+                onPressed: () {
+                  AppHaptics.light();
+                  ExternalLauncher.openWhatsapp(
+                    context,
+                    prefilledMessage:
+                        'Halo tim pemasaran ${CompanyConfig.brandName}, saya ingin berkonsultasi mengenai unit properti.',
+                  );
+                },
                 icon: const Icon(Icons.chat_outlined, size: 18),
                 label: const Text('Konsultasi via WhatsApp'),
               ),
               const SizedBox(height: AppSpacing.sm),
               OutlinedButton(
-                onPressed: () => context.go('/tentang-kami'),
+                onPressed: () {
+                  AppHaptics.selection();
+                  context.go('/tentang-kami');
+                },
                 child: const Text('Profil Lengkap Perusahaan'),
               ),
             ],

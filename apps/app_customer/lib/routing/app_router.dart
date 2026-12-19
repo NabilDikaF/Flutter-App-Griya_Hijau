@@ -1,5 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:shared/shared.dart';
 
 import '../screens/about_screen.dart';
@@ -59,7 +60,7 @@ final Provider<GoRouter> appRouterProvider = Provider<GoRouter>((Ref ref) {
         path: '/properti/:slug',
         pageBuilder: (_, GoRouterState state) {
           final String slug = state.pathParameters['slug'] ?? '';
-          return NoTransitionPage<void>(
+          return MaterialPage<void>(
             key: state.pageKey,
             child: PropertyDetailScreen(slug: slug),
           );
@@ -71,7 +72,7 @@ final Provider<GoRouter> appRouterProvider = Provider<GoRouter>((Ref ref) {
           final String slug = state.pathParameters['slug'] ?? '';
           final Property? initialProperty =
               state.extra is Property ? state.extra as Property : null;
-          return NoTransitionPage<void>(
+          return MaterialPage<void>(
             key: state.pageKey,
             child: BookingFormScreen(
               slug: slug,
@@ -86,7 +87,7 @@ final Provider<GoRouter> appRouterProvider = Provider<GoRouter>((Ref ref) {
           final BookingSuccessArgs? args = state.extra is BookingSuccessArgs
               ? state.extra as BookingSuccessArgs
               : null;
-          return NoTransitionPage<void>(
+          return MaterialPage<void>(
             key: state.pageKey,
             child: BookingSuccessScreen(args: args),
           );

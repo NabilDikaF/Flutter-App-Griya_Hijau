@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_spacing.dart';
 import '../theme/app_typography.dart';
+import '../utils/app_haptics.dart';
 
 /// Tinggi tetap per baris item pada menu [AppDropdown].
 const double kDropdownItemHeight = 48.0;
@@ -185,6 +186,7 @@ class _AppDropdownState<T> extends State<AppDropdown<T>>
 
   void _openMenu() {
     if (!_canInteract) return;
+    AppHaptics.selection();
     FocusManager.instance.primaryFocus?.unfocus();
     _updateAnchorMetrics();
     if (_fieldRect == null || _overlaySize == null) return;
@@ -208,6 +210,7 @@ class _AppDropdownState<T> extends State<AppDropdown<T>>
   }
 
   void _selectItem(AppDropdownItem<T> item) {
+    AppHaptics.selection();
     _formFieldKey.currentState?.didChange(item.value);
     _closeMenu();
     widget.onChanged?.call(item.value);
@@ -392,7 +395,7 @@ class _AppDropdownState<T> extends State<AppDropdown<T>>
                         contentPadding: widget.contentPadding ??
                             const EdgeInsets.symmetric(
                               horizontal: AppSpacing.md,
-                              vertical: 13,
+                              vertical: AppSpacing.md,
                             ),
                         errorText: effectiveError,
                       ),
